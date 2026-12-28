@@ -1,0 +1,54 @@
+{
+  "Name": "Thank Deck",
+  "UUID": "com.thankdeck.live",
+  "Version": "1.4.0.0",
+  "Author": "Thank Deck",
+  "Description": "Thank TikTok LIVE viewers and clear each task with one tap.",
+  "Category": "Thank Deck",
+  "CategoryIcon": "action",
+  "SDKVersion": 2,
+  "CodePath": "plugin.js",
+  "Icon": "icon",
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Actions": [
+    {
+      "UUID": "com.thankdeck.live.slot",
+      "Name": "Thank-you key",
+      "Controllers": [
+        "Keypad"
+      ],
+      "Tooltip": "Position sets the function on a 5 × 3 deck.",
+      "Icon": "action",
+      "States": [
+        {
+          "Image": "key",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "Thank Deck",
+      "DeviceType": 0,
+      "AutoInstall": true,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true
+    }
+  ]
+}

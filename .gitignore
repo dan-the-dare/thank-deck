@@ -1,0 +1,15 @@
+node_modules/
+data/
+*.log
+.DS_Store
+
+# Local credentials and temporary test data
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+.smoke-*/

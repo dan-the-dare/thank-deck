@@ -1,0 +1,22 @@
+{
+  "name": "thank-deck",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "pack": "node profile.js && sd pack com.thankdeck.live.sdPlugin -f",
+    "smoke": "node smoke.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "tiktok-live-connector": "2.5.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.8",
+    "fflate": "0.8.4",
+    "playwright-core": "1.66.1"
+  },
+  "private": true
+}

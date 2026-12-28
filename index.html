@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thank Deck</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c1018;color:#edf3ff;font:16px system-ui,sans-serif}
+main{width:min(850px,95vw);margin:5vh auto}
+header,form,footer,section{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,section{justify-content:space-between}
+h1{font-size:32px;letter-spacing:-1.5px;margin:0}h1 span{color:#63f3c8}
+p,small,#deck{color:#9baac2;font-size:14px}
+form{margin-top:24px}
+input,button{font:inherit;border:0;border-radius:10px;background:#222b3c;color:inherit;padding:11px 16px}
+input{flex:1;min-width:135px;background:#141b28;border:1px solid #354058}
+button{cursor:pointer;font-weight:600}button:hover:enabled{filter:brightness(1.3)}button:active:enabled{transform:scale(.96)}
+button:disabled{cursor:default;color:#61708b}
+form button:first-of-type{background:#63f3c8;color:#092822}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,1vw,12px);background:#05080e;border-radius:23px;padding:1.7%;margin:10px 0 20px}
+#grid button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9%;aspect-ratio:1;min-width:0;padding:3%;font-size:clamp(9px,1.7vw,16px);border:1px solid #ffffff12;box-shadow:inset 0 2px #ffffff09;background:#121926}
+#grid span,#grid b{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#grid b{font-size:1.32em;letter-spacing:-.04em}#grid button:enabled b{color:white}
+#grid :is(.join,.gift,.big) b{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.1;text-wrap:balance}
+#grid span:first-child{font-size:.76em;letter-spacing:.1em}
+#grid .battle{background:#521c2b;color:#ffadb9;border-color:#ff657e}
+#grid .join{background:#073832;color:#63f3c8}#grid .gift{background:#362151;color:#e1afff}
+#grid .big{background:#482610;color:#ffb367}#grid .count{background:#16305a;color:#81cbff}
+#grid .undo:enabled{background:#26233f;color:#c5afff}
+#grid .clear{background:#361b24;color:#ffa6ad}
+section{margin-top:24px}footer button{font-size:14px;padding:10px}
+</style>
+<main>
+<header><h1>Thank <span>Deck</span></h1><div id="deck"></div></header>
+<form><input aria-label="TikTok username" placeholder="@yourname" required pattern="@?[A-Za-z0-9_][A-Za-z0-9_.]{0,23}" maxlength="25"><button>Connect</button><button type="button" id="stop">Disconnect</button></form>
+<p id="status" role="status">Connecting to local server…</p>
+<section><strong id="pending"></strong><small id="waiting"></small></section>
+<div id="grid"></div>
+<footer><button id="join">+ Test join</button><button id="gift">+ Test gift</button></footer>
+<footer><button id="target">Test target</button><button id="doubles">Test doubles</button><button id="triples">Test triples</button></footer>
+<p>Announce red battle prompts out loud, then tap to clear. A target points to a potential bonus. “Now” means the multiplier is active. Gifts come next, then joins.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let socket, initialized = false;
+function send(type,extra={}) {
+  if(socket.readyState===1) socket.send(JSON.stringify({type,...extra}));
+}
+function connect(){
+  socket=new WebSocket('ws://'+location.host);
+  socket.onclose=()=>{
+    $('#status').textContent='Local server offline. Reconnecting…';
+    $('#deck').textContent='';
+    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+    setTimeout(connect,1500);
+  };
+  socket.onmessage=e=>render(JSON.parse(e.data));
+}
+const keys=Array.from({length:15},(_,keysIndex)=>{
+  const button=document.createElement('button');
+  if(keysIndex===12) button.id='clear';
+  button.innerHTML='<span></span><b></b><span></span>';
+  $('#grid').append(button);
+  return button;
+});
+function render(s){
+  if(!initialized){$('input').value=s.username;initialized=true}
+  document.querySelectorAll('form button,footer button').forEach(b=>b.disabled=false);
+  $('#status').textContent=s.status.message;
+  $('#deck').textContent=s.deck?'● Plugin connected':'Simulator only';
+  $('#pending').textContent=s.total+' pending';
+  $('#waiting').textContent=s.waiting+' waiting for a key';
+  keys.forEach((b,index)=>{
+    const item=s.slots[index];
+    let lines=['','·',''], style='', action=null;
+    if(index===14){
+      style='count';lines=['PENDING',s.total,'Admin'];action=()=>$('input').focus();
+    }else if(index===13){
+      style='undo';lines=['','↶ Undo',''];if(s.undo)action=()=>send('undo',{id:s.undo});
+    }else if(index===12){
+      style='clear';lines=['CONFIRM','Clear all',''];
+      if(s.total || s.undo) action=clearAll;
+    }else if(item?.battle){
+      style='battle';lines=[item.test?'TEST':'ANNOUNCE',item.title,item.detail];
+      action=()=>send('done',{id:item.id,index});
+    }else if(item){
+      style=!item.name?'join':item.tier==='small'?'gift':'big';
+      lines=[item.test?'TEST':item.name?'GIFT':'JOIN',item.sender,item.name?item.name+' ×'+item.count:'Joined'];
+      action=()=>send('done',{id:item.id,index});
+    }
+    b.className=style;b.disabled=!action;b.onclick=action;b.title=lines.join(' ');
+    lines.forEach((value,i)=>b.children[i].textContent=value);
+  });
+}
+$('form').onsubmit=e=>{e.preventDefault();send('connect',{username:$('input').value})};
+for(const type of ['join','gift','stop','target','doubles','triples']) $('#'+type).onclick=()=>send(type);
+function clearAll(){if(confirm('Remove all pending items and undo history?'))send('clear')}
+connect();
+</script>
+</html>
