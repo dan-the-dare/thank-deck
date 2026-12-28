@@ -148,7 +148,17 @@ Plug a 5 × 3 Stream Deck into the computer running Thank Deck. If you already h
 |---|---|---|---|---|
 | Any | Any | Any | Any | Any |
 | Any | Any | Any | Any | Any |
-| Any | Any | Clear all | Undo | Pending / open controls |
+| Any | Any | Clear all | Undo | Audience / pending |
+
+The **bottom-right key** shows three lines. Press it to open the controls, or click it in the browser to focus the username box.
+
+| Line | Meaning |
+|---|---|
+| 👁 Viewers | TikTok's current room count (`total`) |
+| 👻 Ghosts | TikTok's `anonymous` count, used here as an estimate of viewers watching from the For You feed |
+| Pending | Tasks left to clear, including those waiting for a key |
+
+TikTok hasn't confirmed that anonymous viewers are feed previews or whether they overlap with the room count. Don't add or subtract the two counts. A dash means no count is available. Audience counts reset on disconnect and aren't saved.
 
 Hold the bottom-center **Clear all** key for two seconds, then release when it says **RELEASE**. Releasing early cancels. In the browser, click **Clear all** and confirm. This permanently removes all pending tasks, including overflow and battle reminders, and clears Undo history. The LIVE connection and viewer join history stay intact.
 

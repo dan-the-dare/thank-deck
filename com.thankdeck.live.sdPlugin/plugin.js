@@ -57,9 +57,9 @@ function connect() {
 }
 connect();
 
-function label(text,y,size,color) {
+function label(text,y,size,color,x=72) {
   const safe = text.replace(/[\x00-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  return '<text x="72" y="'+y+'" fill="'+color+'" font-size="'+size+'">'+safe+'</text>';
+  return '<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'">'+safe+'</text>';
 }
 function short(text,n) {
   const chars = Array.from(text);
@@ -103,7 +103,7 @@ function nameLabels(name) {
 }
 function content({index,hold,ready}) {
   if (!state) return ['#232939','#abb6ce','START','Server','OFFLINE'];
-  if (index === 14) return ['#16305a','#81cbff',state.status.state === 'connected'?'LIVE':'ADMIN',String(state.total),'PENDING'];
+  if (index === 14) return ['#16305a','#81cbff','','',state.total+' PENDING'];
   if (index === 12) {
     if (ready) return ['#951d36','#ffffff','RELEASE','Clear all','NOW'];
     if (hold) return ['#602434','#ffa6ad','KEEP','Holding',''];
@@ -118,11 +118,24 @@ function content({index,hold,ready}) {
   return [...colors,item.test?'TEST':item.name?'GIFT':'JOIN',item.sender,
     item.name?short(item.name,9)+' ×'+item.count:'Joined'];
 }
+// Draw the icons directly because Stream Deck SVG renderers may lack emoji fonts.
+function audienceLabels(audience) {
+  const count = (value,y) => {
+    const text = String(value ?? '—');
+    return label(text,y,Math.min(34,Math.floor(142/text.length)),'white',92);
+  };
+  return '<path fill="#81cbff" d="M9 32Q28 5 47 32Q28 59 9 32Z"/>'+
+    '<circle cx="28" cy="32" r="8" fill="#16305a"/>'+
+    '<path fill="#dec0ff" d="M12 94V76a16 16 0 0 1 32 0v18l-8-6-8 6-8-6Z"/>'+
+    '<g fill="#16305a"><circle cx="22" cy="75" r="3"/><circle cx="34" cy="75" r="3"/></g>'+
+    count(audience?.viewers,44)+count(audience?.ghosts,89);
+}
 function render() {
   for (const [context,key] of keys) {
     const [bg,accent,top,main,bottom] = content(key);
     const item = state?.slots[key.index];
-    const middle = item?.sender && !item.battle ? nameLabels(main)
+    const middle = state && key.index === 14 ? audienceLabels(state.status.audience)
+      : item?.sender && !item.battle ? nameLabels(main)
       : label(main,84,Math.min(36,Math.floor(186/main.length)),top?'white':accent);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" text-anchor="middle" font-family="Arial" font-weight="bold">'+
       '<rect width="144" height="144" rx="14" fill="'+bg+'"/>'+

@@ -11,6 +11,11 @@ const text = (value, fallback) => typeof value === 'string' && value.trim() ? va
 const positive = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Math.min(Number(value), 1_000_000) : 1;
 const id = value => value != null && String(value) !== '0' && String(value) !== '' ? String(value) : null;
 
+function audienceCount(value) {
+  if (!['number', 'string', 'bigint'].includes(typeof value) || !/^\d+$/.test(String(value))) return null;
+  return Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
 export function normalizeGift(event) {
   if (!event || typeof event !== 'object') return null;
   const gift = { ...event.extendedGiftInfo, ...event.gift };
@@ -91,7 +96,12 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
     if (seen.size > 5000) seen.delete(seen.keys().next().value);
     return false;
   }
-  const publish = (state, username, message) => { status = { state, username, message }; onStatus(status); };
+  function publish(state, username, message) {
+    // A room snapshot can arrive before connect() resolves. Never carry it across attempts.
+    const audience = state === 'connected' ? status.audience : null;
+    status = { state, username, message, audience };
+    onStatus(status);
+  }
   const disconnect = client => { try { Promise.resolve(client?.disconnect()).catch(() => {}); } catch {} };
   function stop() {
     generation++;
@@ -125,6 +135,14 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
         client.on('streamEnd', () => retry('LIVE ended. Waiting for your next stream.'));
         client.on('linkMicBattleTask', event => { if (active()) battles.task(event); });
         client.on('linkMicBattle', event => { if (active()) battles.battle(event); });
+        client.on('roomUser', event => {
+          if (!active()) return;
+          const viewers = audienceCount(event?.total);
+          const ghosts = audienceCount(event?.anonymous);
+          if (status.audience?.viewers === viewers && status.audience?.ghosts === ghosts) return;
+          status = { ...status, audience: { viewers, ghosts } };
+          onStatus(status);
+        });
         client.on('member', event => {
           if (!active() || !event?.user) return;
           const sender = text(event.user.nickname || event.user.uniqueId || event.user.displayId, '');

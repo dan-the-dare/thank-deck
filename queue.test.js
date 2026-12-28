@@ -116,3 +116,35 @@ test('one join per account per LIVE across completion, reconnect and restart, wi
   assert.equal(q.view().total,6);
   bridge.stop();
 });
+
+test('room stats keep total and anonymous independent and reset on connection changes',async()=>{
+  const clients=[], updates=[];
+  const bridge=createTikTokBridge({onStatus:s=>updates.push(s),connectionFactory:()=>{
+    const client=Object.assign(new EventEmitter(),{
+      connect(){ this.emit('roomUser',{total:'24',anonymous:'17',totalUser:'400'}); },
+      disconnect(){}
+    });
+    clients.push(client);
+    return client;
+  }});
+  bridge.start('host');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(bridge.status.audience,{viewers:24,ghosts:17});
+  const before=updates.length;
+  clients[0].emit('roomUser',{total:24,anonymous:17});
+  assert.equal(updates.length,before);
+  clients[0].emit('roomUser',{total:'0',anonymous:0});
+  assert.deepEqual(updates.at(-1).audience,{viewers:0,ghosts:0});
+  clients[0].emit('roomUser',{total:9});
+  assert.deepEqual(bridge.status.audience,{viewers:9,ghosts:null});
+  clients[0].emit('roomUser',{total:'',anonymous:-1});
+  assert.deepEqual(bridge.status.audience,{viewers:null,ghosts:null});
+  clients[0].emit('disconnected');
+  assert.equal(bridge.status.audience,null);
+  bridge.start('other');
+  await new Promise(resolve=>setImmediate(resolve));
+  clients[0].emit('roomUser',{total:50,anonymous:3});
+  assert.deepEqual(bridge.status.audience,{viewers:24,ghosts:17});
+  bridge.stop();
+  assert.equal(bridge.status.audience,null);
+});

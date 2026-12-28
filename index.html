@@ -26,6 +26,8 @@ form button:first-of-type{background:#63f3c8;color:#092822}
 #grid .battle{background:#521c2b;color:#ffadb9;border-color:#ff657e}
 #grid .join{background:#073832;color:#63f3c8}#grid .gift{background:#362151;color:#e1afff}
 #grid .big{background:#482610;color:#ffb367}#grid .count{background:#16305a;color:#81cbff}
+#grid .count span:first-child,#grid .count b{font-size:1.25em;color:white;letter-spacing:0;font-variant-numeric:tabular-nums}
+#grid .count span:last-child{font-size:.84em}
 #grid .undo:enabled{background:#26233f;color:#c5afff}
 #grid .clear{background:#361b24;color:#ffa6ad}
 section{margin-top:24px}footer button{font-size:14px;padding:10px}
@@ -51,6 +53,9 @@ function connect(){
   socket.onclose=()=>{
     $('#status').textContent='Local server offline. Reconnecting…';
     $('#deck').textContent='';
+    keys[14].children[0].textContent='👁 —';
+    keys[14].children[1].textContent='👻 —';
+    keys[14].title='Offline';
     document.querySelectorAll('button').forEach(b=>b.disabled=true);
     setTimeout(connect,1500);
   };
@@ -74,7 +79,9 @@ function render(s){
     const item=s.slots[index];
     let lines=['','·',''], style='', action=null;
     if(index===14){
-      style='count';lines=['PENDING',s.total,'Admin'];action=()=>$('input').focus();
+      const {viewers,ghosts}=s.status.audience || {};
+      style='count';lines=['👁 '+(viewers??'—'),'👻 '+(ghosts??'—'),s.total+' PENDING'];
+      action=()=>$('input').focus();
     }else if(index===13){
       style='undo';lines=['','↶ Undo',''];if(s.undo)action=()=>send('undo',{id:s.undo});
     }else if(index===12){
@@ -88,7 +95,9 @@ function render(s){
       lines=[item.test?'TEST':item.name?'GIFT':'JOIN',item.sender,item.name?item.name+' ×'+item.count:'Joined'];
       action=()=>send('done',{id:item.id,index});
     }
-    b.className=style;b.disabled=!action;b.onclick=action;b.title=lines.join(' ');
+    b.className=style;b.disabled=!action;b.onclick=action;b.title=index===14
+      ? 'Viewers: '+(s.status.audience?.viewers??'—')+' · Ghosts (anonymous): '+(s.status.audience?.ghosts??'—')+' · '+s.total+' pending · Focus username'
+      : lines.join(' ');
     lines.forEach((value,i)=>b.children[i].textContent=value);
   });
 }

@@ -2,12 +2,21 @@
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
 import assert from 'node:assert/strict';
 
 const tmp=mkdtempSync('./.smoke-');
 for(const file of ['battle.js','server.js','queue.js','tiktok.js','index.html'])copyFileSync(file,tmp+'/'+file);
+// Exercise the real bridge and both displays without contacting TikTok.
+const stub=tmp+'/node_modules/tiktok-live-connector';
+mkdirSync(stub,{recursive:true});
+writeFileSync(stub+'/index.js',`
+  exports.TikTokLiveConnection=class extends require('node:events').EventEmitter {
+    connect(){this.emit('roomUser',{total:'24',anonymous:'17'})}
+    disconnect(){}
+  };
+`);
 const app=spawn(process.execPath,[tmp+'/server.js'],{stdio:['ignore','pipe','inherit']});
 const host=new WebSocketServer({port:0,host:'127.0.0.1'});
 let plugin,browser;
@@ -27,6 +36,13 @@ try {
   await page.goto('http://127.0.0.1:3015/');
   const wait=text=>page.getByText(text,{exact:true}).first().waitFor();
   await wait('● Plugin connected');
+  const counter=page.locator('#grid .count');
+  await counter.click();
+  assert.ok(await page.locator('input').evaluate(el=>el===document.activeElement));
+  await page.fill('input','demo');
+  await page.click('form button:first-of-type');
+  await counter.getByText('👻 17').waitFor();
+  assert.equal(await counter.locator('span').first().textContent(),'👁 24');
   await page.click('#join');
   await page.locator('#grid button').first().getByText('Guest').waitFor();
   await page.click('#gift');
@@ -43,6 +59,12 @@ try {
     assert.ok(Math.abs(height-2)<0.1);
   }
   assert.equal(Object.keys(images).length,15);
+  assert.match(images[14],/>24<.*>17<.*>2 PENDING</);
+  await counter.getByText('2 PENDING').waitFor();
+  await page.click('#stop');
+  await counter.getByText('👻 —').waitFor();
+  for(let i=0;i<40 && !images[14].includes('>—<');i++) await new Promise(r=>setTimeout(r,25));
+  assert.match(images[14],/>—<.*>—<.*>2 PENDING</);
   for (const [type,label] of [['target','Target'],['doubles','Doubles'],['triples','Triples']]) {
     await page.click('#'+type);
     await page.locator('#grid button').first().getByText(label).waitFor();
