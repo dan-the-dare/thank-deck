@@ -4,54 +4,85 @@ Thank Deck shows who joined your TikTok LIVE, who sent gifts, and when to announ
 
 Use it in a browser on **macOS, Windows, or Linux**. You can stream from your phone while keeping Thank Deck open on your computer. A physical Stream Deck is optional.
 
-## Download Thank Deck
+## Install once
 
-1. On your computer, [download Thank-Deck.zip](https://github.com/dan-the-dare/thank-deck/raw/refs/heads/main/Thank-Deck.zip). If you scanned the QR code on your phone, open **github.com/dan-the-dare/thank-deck** on your computer first.
-2. Create a folder called **Thank Deck** in Documents. Move the ZIP into it. The ZIP contains several files that need to stay together.
-3. Follow the instructions for [Mac](#macos), [Windows](#windows), or [Linux](#linux). You'll need internet access for setup and LIVE events. You can practice before going live.
+Choose [macOS](#macos), [Windows](#windows), or [Linux](#linux). A package manager downloads and installs software for you. Your computer's package manager sets up **npm**, which installs Thank Deck directly from this GitHub project.
 
-## macOS
+Copy one command at a time. Press **Enter** after each and wait for the prompt to return. If you see an error, stop and check [Troubleshooting](#troubleshooting).
 
-1. Open [Node.js downloads](https://nodejs.org/en/download). Choose **LTS** and the **macOS Installer (.pkg)**. Open the installer and follow the prompts. Node.js runs Thank Deck on your Mac.
-2. In Finder, double-click **Thank-Deck.zip**. Open the extracted folder.
-3. Double-click **Start Thank Deck.command**. Keep the Terminal window open. The first launch downloads the files Thank Deck needs and may take a minute.
-4. When the controls open in your browser, [try a practice run](#practice-before-going-live). Use the same launcher next time.
+### macOS
 
-If the launcher won't open, open **Terminal** with Spotlight. Type `cd` followed by a space, drag the folder containing **server.js** from Finder into Terminal, then press Return. Follow the [manual start steps](#manual-start).
-
-## Windows
-
-1. Open [Node.js downloads](https://nodejs.org/en/download). Choose **LTS** and the **Windows Installer (.msi)**. Open it and accept the default settings.
-2. In File Explorer, right-click **Thank-Deck.zip**, choose **Extract All**, then **Extract**. Open the extracted folder.
-3. Double-click **start.bat**. If extensions are hidden, look for **start** with the type **Windows Batch File**. Leave the command window open while using Thank Deck. The first launch downloads the files it needs.
-4. When the controls open in your browser, [try a practice run](#practice-before-going-live). Double-click the same file next time.
-
-If the window closes, open the folder containing **server.js**, click File Explorer's address bar, type `cmd`, and press Enter. Follow the [manual start steps](#manual-start) so you can see any error.
-
-## Linux
-
-1. Open [Node.js downloads](https://nodejs.org/en/download). Choose **LTS**, **Linux**, **nvm**, and **npm**. Open Terminal from your applications menu. Copy the installation commands shown on the Node.js page into Terminal, one line at a time, pressing Enter after each. These install Node.js and its helper, npm.
-2. Right-click **Thank-Deck.zip** in your file manager and choose **Extract Here**. Open the folder containing **server.js**.
-3. Right-click an empty space in that folder and choose **Open in Terminal**. If that option is missing, open Terminal, type `cd` followed by a space, drag the folder into the window and press Enter.
-4. Follow the manual steps below. On Linux, use the browser controls. The included Stream Deck plugin is for Mac and Windows.
-
-### Manual start
-
-In the window you opened in the Thank Deck folder, paste each command separately and press Enter. Wait for the first one to finish before starting the second.
-
-1. **First time only**, download the required files.
+1. Press **Command + Space**, type **Terminal**, and press Return. If you don't have [Homebrew](https://brew.sh/), follow its **Install Homebrew** instructions first, including the **Next steps** shown in Terminal.
+2. Use Homebrew to install Node.js, which includes npm.
 
    ```sh
-   npm ci --omit=dev
+   brew install node
    ```
 
-2. **Every time**, start Thank Deck.
+3. Install Thank Deck in your home folder.
 
    ```sh
-   npm start
+   npm install --prefix "$HOME/ThankDeck" https://codeload.github.com/dan-the-dare/thank-deck/tar.gz/refs/heads/main
    ```
 
-3. Leave the window open and visit [http://127.0.0.1:3015/](http://127.0.0.1:3015/) in a browser on that computer. This address only works while Thank Deck is running.
+4. Go to [Start Thank Deck](#start-thank-deck).
+
+### Windows
+
+1. Open **Start**, type **PowerShell**, and open **Windows PowerShell**. Use WinGet to install the long-term support version of Node.js. Approve the installation if prompted.
+
+   ```powershell
+   winget install --id OpenJS.NodeJS.LTS --exact
+   ```
+
+2. Close the entire PowerShell or Terminal window and open PowerShell again so Windows can find npm.
+3. Install Thank Deck in your home folder.
+
+   ```powershell
+   npm.cmd install --prefix "$HOME/ThankDeck" https://codeload.github.com/dan-the-dare/thank-deck/tar.gz/refs/heads/main
+   ```
+
+4. Go to [Start Thank Deck](#start-thank-deck).
+
+### Linux
+
+These steps use **APT** on Ubuntu and Debian. Use the browser controls on Linux.
+
+1. Open **Terminal** from your applications menu. Refresh the list of available packages. If asked, type your computer password and press Enter. It's normal for nothing to appear as you type.
+
+   ```sh
+   sudo apt update
+   ```
+
+2. Install npm. Press **Y** and Enter if asked to continue.
+
+   ```sh
+   sudo apt install npm
+   ```
+
+3. Install Thank Deck with its own copy of Node.js 24. This lets it run even if APT supplied an older version of Node.js. Run this command without `sudo`.
+
+   ```sh
+   npm install --prefix "$HOME/ThankDeck" node@24 https://codeload.github.com/dan-the-dare/thank-deck/tar.gz/refs/heads/main
+   ```
+
+## Start Thank Deck
+
+Use these steps every time, including your first run. You only need the command for your computer.
+
+**Mac or Linux** — open Terminal and run
+
+```sh
+npm --prefix "$HOME/ThankDeck/node_modules/thank-deck" start
+```
+
+**Windows** — open PowerShell and run
+
+```powershell
+npm.cmd --prefix "$HOME/ThankDeck/node_modules/thank-deck" start
+```
+
+Leave the window open. When you see **Thank Deck** and a web address, open [the controls](http://127.0.0.1:3015/) in a browser on that same computer. Bookmark the page for next time.
 
 ## Practice before going live
 
@@ -69,15 +100,45 @@ In the window you opened in the Thank Deck folder, paste each command separately
 
 ## Optional Stream Deck setup for Mac and Windows
 
-1. Plug a 5 × 3 Stream Deck into the computer running Thank Deck. Check [Elgato's system requirements](https://help.elgato.com/hc/en-us/articles/34512594204049-Elgato-Stream-Deck-Software-System-Requirements) and install [Stream Deck software](https://www.elgato.com/downloads) version 7.1 or newer.
-2. Open Stream Deck. In the extracted Thank Deck folder, double-click **com.thankdeck.live.streamDeckPlugin** and approve installation.
+Plug a 5 × 3 Stream Deck into the computer running Thank Deck. If you already have Stream Deck software 7.1 or newer, skip the first step.
+
+1. Install [Elgato's Stream Deck software](https://help.elgato.com/hc/en-us/articles/34512594204049-Elgato-Stream-Deck-Software-System-Requirements) in a second window using the command for your computer.
+
+   **Mac — Terminal**
+
+   ```sh
+   brew install --cask elgato-stream-deck
+   ```
+
+   **Windows — PowerShell**
+
+   ```powershell
+   winget install --id Elgato.StreamDeck --exact
+   ```
+
+2. Open the Stream Deck app. Use the command below to open the plugin that npm installed with Thank Deck. Approve the prompt in Stream Deck.
+
+   **Mac — Terminal**
+
+   ```sh
+   open "$HOME/ThankDeck/node_modules/thank-deck/com.thankdeck.live.streamDeckPlugin"
+   ```
+
+   **Windows — PowerShell**
+
+   ```powershell
+   Invoke-Item "$HOME/ThankDeck/node_modules/thank-deck/com.thankdeck.live.streamDeckPlugin"
+   ```
+
 3. Choose the **Thank Deck** profile. If missing, create an empty 5 × 3 profile and drag **Thank Deck → Thank-you key** onto each of the 15 buttons. Each button's position determines its job.
 4. Start Thank Deck as described above. Click **+ Test join** in the browser, then press the lit physical key. If only the browser responds, check the selected profile. **Plugin connected** can appear even when a different profile is showing.
 
 ## Troubleshooting
 
-- **No browser window?** Keep the launcher open and visit [the controls](http://127.0.0.1:3015/) on the same computer. If the page won't load, check the launcher window for errors.
-- **“node” or “npm” not found?** Close the window and open a new one after installing Node.js. Use Node.js 22 or newer with npm.
+- **No browser window?** Keep the window running Thank Deck open and visit [the controls](http://127.0.0.1:3015/) on the same computer. If the page won't load, check the same window for errors.
+- **WinGet missing?** Open Microsoft Store, update **App Installer**, then reopen PowerShell.
+- **“node” or “npm” not found?** Open a new window after completing the package manager steps for your computer.
+- **Moving from an older installation?** This setup keeps its own queue. With Thank Deck stopped, back up `ThankDeck/node_modules/thank-deck/data` in your home folder before reinstalling. Reinstalling can replace that folder.
 - **No names appearing?** Check that the account is live and the username is correct. Try **Disconnect**, then **Connect**. The connection service can miss events.
 - **Address already in use?** Thank Deck may already be running. Try opening the controls before launching it again.
 
