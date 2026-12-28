@@ -86,7 +86,7 @@ Leave the window open. When you see **Thank Deck** and a web address, open [the 
 
 ## Practice before going live
 
-1. Click **+ Test join** and **+ Test gift**. A green name is a join. Purple and orange are gifts. Gifts move ahead of joins.
+1. Click **+ Test join**, **+ Test host gift** and **+ Test panelist gift**. A green name is a join. Purple and orange are gifts: a filled key is a gift to the host, and a dashed outline is a gift to a panelist. Gifts move ahead of joins.
 2. Click a name to mark it done. Click **Undo** to bring it back.
 3. Click **Test doubles** to see a red battle reminder. Read it aloud and click it to dismiss it.
 4. Click **Clear all** and confirm to remove the practice items. This also removes any real pending names and undo history, so practice before connecting.
@@ -97,6 +97,16 @@ Leave the window open. When you see **Thank Deck** and a web address, open [the 
 2. Read the red reminders first, then thank gift senders and welcome new viewers. Click each item as you finish. More names appear as space opens up.
 3. Click **Disconnect** when you're done. Pending names stay saved. Use **Clear all** if you want to start the next show with an empty list.
 4. To stop Thank Deck, click the Terminal or command window and press **Ctrl+C**, even on Mac. If Windows asks whether to end the batch job, press **Y** and Enter.
+
+### Too many joins?
+
+Turn off **Show a button for each person who joins** above the keys. Join buttons disappear from the browser and the Stream Deck, leaving room for gifts and battle reminders. The setting is on by default and is remembered after a restart. People who join while it's off are skipped. Joins that were already waiting come back when you turn it on again, unless you use **Clear all** first.
+
+### Add your own reminders
+
+Under **Reminders**, type a message such as **Tap, repost, and share**, choose how many minutes to wait, and click **Add**. A yellow button appears right away in the browser and on the Stream Deck. Say it out loud, then press it to clear it. It comes back after the wait, counted from when you cleared it. A reminder you haven't cleared never adds a second button.
+
+Edit the text or minutes at any time, or click **Remove** to stop it. You can have up to 8 reminders of 50 characters each, repeating every 1 to 240 minutes. They are saved between shows and keep running while Thank Deck is open, even when you're not connected to a LIVE. **Clear all** clears reminder buttons and restarts their waits, but keeps the reminders themselves. Nothing is posted in chat.
 
 ## Optional Stream Deck setup for Mac and Windows
 
@@ -162,7 +172,7 @@ TikTok hasn't confirmed that anonymous viewers are feed previews or whether they
 
 Hold the bottom-center **Clear all** key for two seconds, then release when it says **RELEASE**. Releasing early cancels. In the browser, click **Clear all** and confirm. This permanently removes all pending tasks, including overflow and battle reminders, and clears Undo history. The LIVE connection and viewer join history stay intact.
 
-Join and gift names wrap onto up to two lines. Very long names end in an ellipsis. Hover over a browser key to read its full name. Green means a join. Purple and orange show gifts, with orange starting at 100 reported diamonds. Each viewer gets one join task per LIVE, even if they leave and return, you clear the queue, or the app reconnects or restarts. Matching uses TikTok account ID, falling back to handle and finally display name when necessary. Viewers sharing a display name can be merged if both lack account identifiers. A different LIVE room starts a fresh list. Each completed gift streak still gets a separate task. Repeated gift receipts are filtered for ten minutes within a connection session. All 12 task keys fill left to right, top to bottom. Battle announcements come first, then gifts, then joins, oldest first within each group. New gifts shift joins back into the waiting queue when the deck is full. Completing a task moves the remaining tasks forward. Pending includes overflow. Undo restores up to 50 completions and returns any displaced task to the queue. Pressing a key only updates your local queue.
+Join and gift names wrap onto up to two lines. Very long names end in an ellipsis. Hover over a browser key to read its full name. Green means a join. Purple and orange show gifts, with orange starting at 100 reported diamonds. Gifts to the host fill the key with color. Gifts to a panelist use a dark key with a dashed outline, and the top line names the recipient, such as **→ Mike**. A gift that arrives without a recipient is shown as a host gift. Each viewer gets one join task per LIVE, even if they leave and return, you clear the queue, or the app reconnects or restarts. Matching uses TikTok account ID, falling back to handle and finally display name when necessary. Viewers sharing a display name can be merged if both lack account identifiers. A different LIVE room starts a fresh list. Each completed gift streak still gets a separate task. Repeated gift receipts are filtered for ten minutes within a connection session. All 12 task keys fill left to right, top to bottom. Battle announcements come first, then reminders, then gifts, then joins, oldest first within each group. New gifts shift joins back into the waiting queue when the deck is full. Completing a task moves the remaining tasks forward. Pending includes overflow. Undo restores up to 50 completions and returns any displaced task to the queue. Pressing a key only updates your local queue.
 
 The server listens only on 127.0.0.1 port 3015. The username, pending names, gifts, undo history, last joined room and room-specific hashes of viewer identifiers are saved locally in data/queue.json. Clear the queue between shows or accounts. Disconnect preserves the queue. Restarting requires clicking Connect again. Test items share the real queue.
 

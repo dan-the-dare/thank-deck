@@ -25,22 +25,34 @@ form button:first-of-type{background:#63f3c8;color:#092822}
 #grid span:first-child{font-size:.76em;letter-spacing:.1em}
 #grid .battle{background:#521c2b;color:#ffadb9;border-color:#ff657e}
 #grid .join{background:#073832;color:#63f3c8}#grid .gift{background:#362151;color:#e1afff}
-#grid .big{background:#482610;color:#ffb367}#grid .count{background:#16305a;color:#81cbff}
+#grid .big{background:#482610;color:#ffb367}#grid .panel{background:#101621;border:3px dashed currentColor}
+#grid .reminder{background:#ffe27a;color:#3a2c00}#grid .reminder:enabled b{color:#3a2c00;white-space:normal;overflow-wrap:anywhere;font-size:1.1em;line-height:1.15;letter-spacing:-.02em}
+#grid .count{background:#16305a;color:#81cbff}
 #grid .count span:first-child,#grid .count b{font-size:1.25em;color:white;letter-spacing:0;font-variant-numeric:tabular-nums}
 #grid .count span:last-child{font-size:.84em}
 #grid .undo:enabled{background:#26233f;color:#c5afff}
 #grid .clear{background:#361b24;color:#ffa6ad}
+label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}label input{flex:none;min-width:0;width:18px;height:18px;margin:0;accent-color:#63f3c8}
+fieldset{border:1px solid #222b3c;border-radius:14px;margin:24px 0 0;padding:14px 16px}legend{font-weight:600;padding:0 6px}
+fieldset p{margin:0 0 10px}fieldset form,#reminders div{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0 0;font-size:14px}
+fieldset input[type=number]{flex:none;min-width:0;width:80px}
 section{margin-top:24px}footer button{font-size:14px;padding:10px}
 </style>
 <main>
 <header><h1>Thank <span>Deck</span></h1><div id="deck"></div></header>
 <form><input aria-label="TikTok username" placeholder="@yourname" required pattern="@?[A-Za-z0-9_][A-Za-z0-9_.]{0,23}" maxlength="25"><button>Connect</button><button type="button" id="stop">Disconnect</button></form>
 <p id="status" role="status">Connecting to local server…</p>
+<label><input type="checkbox" id="showJoins" checked disabled> Show a button for each person who joins</label>
 <section><strong id="pending"></strong><small id="waiting"></small></section>
 <div id="grid"></div>
-<footer><button id="join">+ Test join</button><button id="gift">+ Test gift</button></footer>
+<footer><button id="join">+ Test join</button><button id="gift">+ Test host gift</button><button id="panelGift">+ Test panelist gift</button></footer>
 <footer><button id="target">Test target</button><button id="doubles">Test doubles</button><button id="triples">Test triples</button></footer>
-<p>Announce red battle prompts out loud, then tap to clear. A target points to a potential bonus. “Now” means the multiplier is active. Gifts come next, then joins.</p>
+<fieldset id="reminderBox" disabled><legend>Reminders</legend>
+<p>A reminder appears as a yellow button right away. After you clear it, it comes back once the time is up.</p>
+<div id="reminders"></div>
+<form id="addReminder"><input name="text" aria-label="New reminder text" placeholder="Tap, repost, and share" maxlength="50" required>every <input name="minutes" type="number" aria-label="New reminder minutes" min="1" max="240" value="10" required> min<button>Add</button></form>
+</fieldset>
+<p>Announce red battle prompts out loud, then tap to clear. A target points to a potential bonus. “Now” means the multiplier is active. Reminders come next, then gifts, then joins. Filled gift keys are for the host. Dashed outlines with a → name are for that panelist.</p>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -56,7 +68,8 @@ function connect(){
     keys[14].children[0].textContent='👁 —';
     keys[14].children[1].textContent='👻 —';
     keys[14].title='Offline';
-    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+    $('#reminderBox').disabled=true;
+    document.querySelectorAll('button,#showJoins').forEach(b=>b.disabled=true);
     setTimeout(connect,1500);
   };
   socket.onmessage=e=>render(JSON.parse(e.data));
@@ -71,6 +84,9 @@ const keys=Array.from({length:15},(_,keysIndex)=>{
 function render(s){
   if(!initialized){$('input').value=s.username;initialized=true}
   document.querySelectorAll('form button,footer button').forEach(b=>b.disabled=false);
+  $('#reminderBox').disabled=false;showReminders(s.reminders);
+  $('#showJoins').disabled=false;$('#showJoins').checked=s.showJoins;
+  $('#join').disabled=!s.showJoins;
   $('#status').textContent=s.status.message;
   $('#deck').textContent=s.deck?'● Plugin connected':'Simulator only';
   $('#pending').textContent=s.total+' pending';
@@ -90,9 +106,13 @@ function render(s){
     }else if(item?.battle){
       style='battle';lines=[item.test?'TEST':'ANNOUNCE',item.title,item.detail];
       action=()=>send('done',{id:item.id,index});
+    }else if(item?.reminder){
+      style='reminder';lines=['REMINDER',item.text,''];
+      action=()=>send('done',{id:item.id,index});
     }else if(item){
       style=!item.name?'join':item.tier==='small'?'gift':'big';
-      lines=[item.test?'TEST':item.name?'GIFT':'JOIN',item.sender,item.name?item.name+' ×'+item.count:'Joined'];
+      if(item.panel) style+=' panel';
+      lines=[item.panel?'→ '+item.panel:item.test?'TEST':item.name?'GIFT':'JOIN',item.sender,item.name?item.name+' ×'+item.count:'Joined'];
       action=()=>send('done',{id:item.id,index});
     }
     b.className=style;b.disabled=!action;b.onclick=action;b.title=index===14
@@ -102,7 +122,38 @@ function render(s){
   });
 }
 $('form').onsubmit=e=>{e.preventDefault();send('connect',{username:$('input').value})};
-for(const type of ['join','gift','stop','target','doubles','triples']) $('#'+type).onclick=()=>send(type);
+for(const type of ['join','gift','panelGift','stop','target','doubles','triples']) $('#'+type).onclick=()=>send(type);
+$('#showJoins').onchange=e=>send('showJoins',{on:e.target.checked});
+// Keep existing rows so an update does not interrupt typing.
+const rows=new Map();
+function showReminders(list){
+  for(const [id,row] of rows) if(!list.some(r=>r.id===id)){row.remove();rows.delete(id)}
+  for(const r of list){
+    let row=rows.get(r.id);
+    if(!row){
+      row=document.createElement('div');
+      row.innerHTML='<input aria-label="Reminder text" maxlength="50">every <input type="number" aria-label="Reminder minutes" min="1" max="240"> min<button type="button">Remove</button>';
+      const [text,minutes]=row.querySelectorAll('input');
+      text.onchange=minutes.onchange=()=>send('editReminder',{id:r.id,text:text.value,minutes:Number(minutes.value)});
+      text.onkeydown=minutes.onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+      row.querySelector('button').onclick=()=>send('removeReminder',{id:r.id});
+      rows.set(r.id,row);$('#reminders').append(row);
+    }
+    row.querySelector('button').disabled=false;
+    const [text,minutes]=row.querySelectorAll('input');
+    if(document.activeElement!==text) text.value=r.text;
+    if(document.activeElement!==minutes) minutes.value=r.minutes;
+  }
+  const full=list.length>=8, add=$('#addReminder button');
+  add.disabled=full;add.textContent=full?'Limit of 8':'Add';
+}
+$('#addReminder').onsubmit=e=>{
+  e.preventDefault();
+  const {text,minutes}=e.target.elements;
+  if(!text.value.trim()) return;
+  send('addReminder',{text:text.value,minutes:Number(minutes.value)});
+  text.value='';
+};
 function clearAll(){if(confirm('Remove all pending items and undo history?'))send('clear')}
 connect();
 </script>

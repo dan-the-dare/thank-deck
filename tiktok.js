@@ -16,7 +16,22 @@ function audienceCount(value) {
   return Number.isSafeInteger(Number(value)) ? Number(value) : null;
 }
 
-export function normalizeGift(event) {
+// Name the panelist who received a gift, or return null when it went to the host.
+// Gifts without a recipient go to the host.
+function panelist(event, username, owner) {
+  const to = event.toUser;
+  const account = id(to?.id) || id(event.toMemberIdInt) || id(event.toMemberId);
+  const handle = text(to?.displayId || to?.uniqueId, '');
+  const nickname = text(to?.nickname || event.toMemberNickname, '');
+  if (!account && !handle && !nickname) return null;
+  if (handle && handle.toLowerCase() === username.toLowerCase()) return null;
+  // Room info can carry the owner ID as a rounded JSON number, so compare at that precision.
+  const host = id(owner?.id_str) || id(owner?.id);
+  if (account && host && Number(account) === Number(host)) return null;
+  return nickname || handle || 'Panelist';
+}
+
+export function normalizeGift(event, username = '', owner) {
   if (!event || typeof event !== 'object') return null;
   const gift = { ...event.extendedGiftInfo, ...event.gift };
   const metadataMissing = !event.gift && !event.extendedGiftInfo;
@@ -30,12 +45,14 @@ export function normalizeGift(event) {
   const senderId = id(event.user?.id ?? event.user?.userId) || event.user?.uniqueId || event.user?.displayId || 'viewer';
   const receipt = streak ? id(event.groupId) || id(event.common?.msgId) || id(event.orderId)
     : id(event.common?.msgId) || id(event.orderId) || id(event.groupId);
+  const panel = panelist(event, username, owner);
   return {
     id: randomUUID(), giftId: id(event.giftId) || id(gift.id) || '',
     receipt: receipt ? `${senderId}:${event.giftId || gift.id || 'gift'}:${receipt}` : null,
     sender: text(event.user?.nickname || event.user?.uniqueId || event.user?.displayId, 'A viewer'),
     name: text(gift.name, 'a gift'), count, total,
     tier: total >= 1000 ? 'epic' : total >= 100 ? 'big' : 'small',
+    ...(panel ? { panel } : {}),
   };
 }
 
@@ -179,7 +196,7 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
         });
         client.on('gift', event => {
           if (!active()) return;
-          const gift = normalizeGift(event);
+          const gift = normalizeGift(event, username, client.roomInfo?.data?.owner);
           if (!gift) return;
           if (gift.receipt && duplicate('gift:' + gift.receipt)) return;
           const { receipt, ...alert } = gift;

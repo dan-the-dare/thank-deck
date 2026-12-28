@@ -49,7 +49,10 @@ const live = createTikTokBridge({joinState: saved.joinState, onStatus: broadcast
   onBattle(item) { queue.setBattle(item); changed(); }
 });
 function changed() { dirty = true; broadcast(); }
-setInterval(() => { if (queue.expire(Date.now())) changed(); }, 250);
+setInterval(() => { 
+  const now = Date.now(), expired = queue.expire(now), due = queue.remind(now);
+  if (expired || due) changed();
+ }, 250);
 function broadcast() {
   const state = JSON.stringify({...queue.view(), username, status: live.status,
     deck: [...sockets.clients].some(client => client.deck)});
@@ -68,7 +71,7 @@ sockets.on('connection', (client, req) => {
     if (msg.type === 'done' && Number.isInteger(msg.index) && queue.done(msg.index, msg.id)) return changed();
     if (msg.type === 'undo' && msg.id === queue.view().undo && queue.undo()) return changed();
     if (msg.type === 'clear') {
-      queue = new Queue();
+      queue = queue.cleared();
       changed();
       save();
       return;
@@ -83,6 +86,21 @@ sockets.on('connection', (client, req) => {
         live.start(name);
         break;
       }
+      case 'showJoins':
+        if (typeof msg.on !== 'boolean') return;
+        queue.showJoins = msg.on;
+        changed();
+        break;
+      case 'addReminder':
+        if (queue.addReminder(msg.text, msg.minutes)) changed();
+        break;
+      case 'editReminder':
+        // Send the saved values back even when an edit is rejected.
+        if (queue.editReminder(msg.id, msg.text, msg.minutes)) changed(); else broadcast();
+        break;
+      case 'removeReminder':
+        if (queue.removeReminder(msg.id)) changed();
+        break;
       case 'stop': live.stop(); break;
       case 'target':
       case 'doubles':
@@ -92,9 +110,10 @@ sockets.on('connection', (client, req) => {
         changed();
         break;
       case 'join':
-      case 'gift': {
+      case 'gift':
+      case 'panelGift': {
         const sender = ['Guest Example1','DemoViewerTwo02','Guest 3','Guest 4','Guest 5','Guest 6','Guest 7'][sample++ % 7];
-        add({id:randomUUID(),sender,test:true,...(msg.type === 'gift' ?
+        add({id:randomUUID(),sender,test:true,...(msg.type === 'panelGift' ? {panel:'Panelist'} : {}),...(msg.type !== 'join' ?
           (sample % 2 ? {name:'Rose',count:5,tier:'small'} : {name:'Galaxy',count:1,tier:'epic'}) : {})});
       }
     }

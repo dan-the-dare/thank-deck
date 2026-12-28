@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 const UUID = 'com.thankdeck.live';
 const dir = UUID + '.sdPlugin/';
-const Plugin = { Name:'Thank Deck', UUID, Version:'1.5.0.0' };
+const Plugin = { Name:'Thank Deck', UUID, Version:'1.7.0.0' };
 const action = { UUID: UUID+'.slot', Name:'Thank-you key', Controllers:['Keypad'],
   Tooltip:'Position sets the function on a 5 × 3 deck.', Icon:'action', States:[{Image:'key',ShowTitle:false}] };
 const manifest = {...Plugin, Author:'Thank Deck', Description:'Thank TikTok LIVE viewers and clear each task with one tap.',

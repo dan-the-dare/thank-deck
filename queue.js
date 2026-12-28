@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 const capacity = 12;
+const maxReminders = 8;
+const reminderText = value => typeof value === 'string' ? Array.from(value.trim()).slice(0, 50).join('') : '';
+const validMinutes = value => Number.isInteger(value) && value >= 1 && value <= 240;
 
 export class Queue {
   constructor(saved = {}) {
@@ -6,6 +11,9 @@ export class Queue {
     const visible = (saved.slots ?? []).filter(Boolean);
     this.gifts = [...visible.filter(item => item.name), ...(saved.gifts ?? [])];
     this.joins = [...visible.filter(item => !item.name), ...(saved.joins ?? [])];
+    this.showJoins = saved.showJoins !== false;
+    // Each reminder has one button at most. It is either pending or waiting for dueAt.
+    this.reminders = saved.reminders ?? [];
     // Time-sensitive prompts cannot be verified after a restart.
     this.battles = [];
     this.history = (saved.history ?? []).filter(entry => !entry.item.battle);
@@ -13,8 +21,10 @@ export class Queue {
 
   get slots() {
     const keys = this.battles.slice();
+    keys.push(...this.reminders.filter(r => r.pending).slice(0, capacity - keys.length)
+      .map(({ id, text }) => ({ id, text, reminder: true })));
     keys.push(...this.gifts.slice(0, capacity - keys.length));
-    keys.push(...this.joins.slice(0, capacity - keys.length));
+    if (this.showJoins) keys.push(...this.joins.slice(0, capacity - keys.length));
     while (keys.length < capacity) keys.push(null);
     return keys;
   }
@@ -37,18 +47,74 @@ export class Queue {
     return true;
   }
 
+  addReminder(text, minutes) {
+    text = reminderText(text);
+    if (!text || !validMinutes(minutes) || this.reminders.length >= maxReminders) return false;
+    this.reminders.push({ id: randomUUID(), text, minutes, pending: true });
+    return true;
+  }
+
+  editReminder(id, text, minutes, now = Date.now()) {
+    const reminder = this.reminders.find(r => r.id === id);
+    text = reminderText(text);
+    if (!reminder || !text || !validMinutes(minutes)) return false;
+    if (minutes !== reminder.minutes && !reminder.pending) reminder.dueAt = now + minutes * 60000;
+    Object.assign(reminder, { text, minutes });
+    return true;
+  }
+
+  removeReminder(id) {
+    if (!this.reminders.some(r => r.id === id)) return false;
+    this.reminders = this.reminders.filter(r => r.id !== id);
+    this.history = this.history.filter(entry => entry.item.id !== id);
+    return true;
+  }
+
+  // Show every reminder whose wait is over.
+  remind(now) {
+    const due = this.reminders.filter(r => !r.pending && r.dueAt <= now);
+    for (const reminder of due) reminder.pending = true;
+    return due.length > 0;
+  }
+
+  // Remove pending tasks and history. Keep settings and restart the reminder waits.
+  cleared(now = Date.now()) {
+    return new Queue({ showJoins: this.showJoins,
+      reminders: this.reminders.map(r => ({ ...r, pending: false, dueAt: now + r.minutes * 60000 })) });
+  }
+
   group(item) {
     return item.battle ? this.battles : item.name ? this.gifts : this.joins;
   }
 
+  // With joins off, waiting joins stay saved but hidden, and new joins are skipped.
+  visible(item) {
+    return this.showJoins || Boolean(item.battle || item.name);
+  }
+
+  // A reminder that has already reappeared has nothing to undo.
+  undoable(item) {
+    return item.reminder ? this.reminders.some(r => r.id === item.id && !r.pending) : this.visible(item);
+  }
+
   add(item) {
+    if (!this.visible(item)) return;
     (item.name ? this.gifts : this.joins).push(item);
   }
 
-  done(index, id) {
+  done(index, id, now = Date.now()) {
     if (!Number.isInteger(index) || index < 0 || index >= capacity) return false;
     const item = this.slots[index];
     if (!item || item.id !== id) return false;
+    if (item.reminder) {
+      const reminder = this.reminders.find(r => r.id === id);
+      reminder.pending = false;
+      reminder.dueAt = now + reminder.minutes * 60000;
+      this.history = this.history.filter(entry => entry.item.id !== id);
+      this.history.push({ item });
+      if (this.history.length > 50) this.history.shift();
+      return true;
+    }
     const list = this.group(item);
     const rank = list.indexOf(item);
     // Remember order within the group, since new gifts can move every join.
@@ -59,16 +125,22 @@ export class Queue {
   }
 
   undo() {
-    const last = this.history.pop();
-    if (!last) return false;
+    const at = this.history.findLastIndex(entry => this.undoable(entry.item));
+    if (at < 0) return false;
+    const [last] = this.history.splice(at, 1);
+    if (last.item.reminder) {
+      this.reminders.find(r => r.id === last.item.id).pending = true;
+      return true;
+    }
     const list = this.group(last.item);
     list.splice(last.rank ?? 0, 0, last.item);
     return true;
   }
 
   view() {
-    const total = this.battles.length + this.gifts.length + this.joins.length;
-    return { slots: this.slots, waiting: Math.max(0, total - capacity), total,
-      undo: this.history.at(-1)?.item.id };
+    const total = this.battles.length + this.reminders.filter(r => r.pending).length + this.gifts.length + (this.showJoins ? this.joins.length : 0);
+    return { showJoins: this.showJoins,
+      reminders: this.reminders.map(({ id, text, minutes }) => ({ id, text, minutes })), slots: this.slots, waiting: Math.max(0, total - capacity), total,
+      undo: this.history.findLast(entry => this.undoable(entry.item))?.item.id };
   }
 }

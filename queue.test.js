@@ -36,6 +36,65 @@ test('legacy saves and undo retain priority after new gifts and restart',()=>{
   assert.deepEqual(restored.slots.filter(Boolean).map(i=>i.id),[2,3,4,7,6,1,5]);
 });
 
+test('joins show by default and can be hidden without losing gifts or waiting joins',()=>{
+  let q=new Queue();
+  assert.equal(q.view().showJoins,true);
+  for(const item of [{id:1},{id:2},{id:3,name:'Rose'}]) q.add(item);
+  q.done(0,3);
+  q.done(0,1);
+  q.showJoins=false;
+  q=new Queue(JSON.parse(JSON.stringify(q)));
+  q.add({id:4});
+  assert.equal(q.view().total,0);
+  assert.equal(q.view().undo,3);
+  assert.equal(q.undo(),true);
+  assert.equal(q.undo(),false);
+  assert.deepEqual(q.slots.filter(Boolean).map(i=>i.id),[3]);
+  q.showJoins=true;
+  assert.equal(q.undo(),true);
+  assert.deepEqual(q.slots.filter(Boolean).map(i=>i.id),[3,1,2]);
+});
+
+test('reminders reappear after their interval, one button each, and survive clear and restart',()=>{
+  const minute=60000;
+  let q=new Queue();
+  for(const [text,minutes] of [['',5],['  ',5],[7,5],['Tap',0],['Tap',1.5],['Tap',241],['Tap','5']])
+    assert.equal(q.addReminder(text,minutes),false);
+  q.add({id:1,name:'Rose'});
+  assert.equal(q.addReminder(' Tap, repost, and share ',10),true);
+  const {id}=q.slots[0];
+  assert.equal(q.slots[0].text,'Tap, repost, and share');
+  assert.equal(q.slots[1].id,1);
+  assert.equal(q.remind(1e15),false);
+  assert.equal(q.view().total,2);
+  assert.equal(q.done(0,id,0),true);
+  assert.equal(q.view().total,1);
+  q=new Queue(JSON.parse(JSON.stringify(q)));
+  assert.equal(q.remind(10*minute-1),false);
+  assert.equal(q.view().undo,id);
+  assert.equal(q.remind(10*minute),true);
+  assert.equal(q.slots[0].id,id);
+  assert.equal(q.undo(),false);
+  q.done(0,id,0);
+  assert.equal(q.undo(),true);
+  assert.equal(q.slots[0].id,id);
+  q.done(0,id,0);
+  assert.equal(q.editReminder(id,'Share',2,0),true);
+  assert.equal(q.editReminder(id,'',2,0),false);
+  assert.equal(q.remind(2*minute),true);
+  assert.equal(q.slots[0].text,'Share');
+  q=q.cleared(0);
+  assert.equal(q.view().total,0);
+  assert.equal(q.view().reminders.length,1);
+  assert.equal(q.remind(2*minute),true);
+  q.done(0,id,0);
+  assert.equal(q.removeReminder(id),true);
+  assert.equal(q.view().undo,undefined);
+  assert.equal(q.remind(1e15),false);
+  for(let i=0;i<8;i++) assert.equal(q.addReminder('R'+i,1),true);
+  assert.equal(q.addReminder('R9',1),false);
+});
+
 test('member and gift events stay separate, suppress duplicate messages and partial streaks',async()=>{
   const client=Object.assign(new EventEmitter(),{connect(){},disconnect(){}});
   const items=[];
@@ -71,6 +130,29 @@ test('public LIVE connection skips the paid catalog and reads inline gifts',asyn
   client.emit('error',{exception:{name:'SignatureMissingTokensError',message:'private detail'}});
   assert.match(bridge.status.message,/signing service denied/);
   assert.doesNotMatch(bridge.status.message,/private detail/);
+  bridge.stop();
+});
+
+test('gifts to panelists name the recipient while host gifts stay unmarked',async()=>{
+  const client=Object.assign(new EventEmitter(),{connect(){},disconnect(){},
+    roomInfo:{data:{owner:{id:Number('7123456789012345678')}}}});
+  const items=[];
+  const bridge=createTikTokBridge({connectionFactory:()=>client,onStatus(){},onGift:item=>items.push(item)});
+  bridge.start('Host');
+  await new Promise(resolve=>setImmediate(resolve));
+  const recipient=fields=>{
+    client.emit('gift',{user:{nickname:'Sam'},gift:{name:'Rose'},...fields});
+    return items.at(-1).panel;
+  };
+  assert.equal(recipient({}),undefined);
+  assert.equal(recipient({toMemberId:'',toMemberIdInt:'0',toMemberNickname:''}),undefined);
+  assert.equal(recipient({toUser:{id:'5',displayId:'host',nickname:'The Host'}}),undefined);
+  assert.equal(recipient({toUser:{id:'7123456789012345678',nickname:'The Host'}}),undefined);
+  assert.equal(recipient({toMemberIdInt:'7123456789012345678'}),undefined);
+  assert.equal(recipient({toUser:{id:'7999999999999999999',displayId:'mike',nickname:'Mike'}}),'Mike');
+  assert.equal(recipient({toMemberIdInt:'7999999999999999999',toMemberNickname:'Mike'}),'Mike');
+  assert.equal(recipient({toMemberId:'7999999999999999999'}),'Panelist');
+  assert.equal(items.length,8);
   bridge.stop();
 });
 

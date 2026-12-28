@@ -38,8 +38,8 @@ try {
   await wait('● Plugin connected');
   const counter=page.locator('#grid .count');
   await counter.click();
-  assert.ok(await page.locator('input').evaluate(el=>el===document.activeElement));
-  await page.fill('input','demo');
+  assert.ok(await page.locator('form input').first().evaluate(el=>el===document.activeElement));
+  await page.fill('form input','demo');
   await page.click('form button:first-of-type');
   await counter.getByText('👻 17').waitFor();
   assert.equal(await counter.locator('span').first().textContent(),'👁 24');
@@ -76,7 +76,58 @@ try {
   press(1);await wait('1 pending');
   press(13);await wait('2 pending');
   await page.click('#grid button');await wait('1 pending');
+  await page.click('#panelGift');await wait('2 pending');
+  const panelKey=page.locator('#grid .panel');
+  await panelKey.getByText('→ Panelist').waitFor();
+  assert.equal(await panelKey.evaluate(el=>getComputedStyle(el).borderTopStyle),'dashed');
+  for(let i=0;i<40 && !images[0]?.includes('→ Panelist');i++) await new Promise(r=>setTimeout(r,25));
+  assert.match(images[0],/stroke-dasharray.*→ Panelist/);
+  if(process.env.SMOKE_SHOT){
+    await page.click('#gift');await page.click('#panelGift');await page.click('#gift');await wait('5 pending');
+    await page.screenshot({path:process.env.SMOKE_SHOT});
+    await new Promise(r=>setTimeout(r,200));
+    const deckPage=await browser.newPage();
+    await deckPage.setContent(Object.values(images).join(' '));
+    await deckPage.screenshot({path:process.env.SMOKE_SHOT.replace('.png','-deck.png')});
+    await deckPage.close();
+    for(const left of [4,3,2]){await page.click('#grid button');await wait(left+' pending');}
+  }
+  await page.click('#grid button');await wait('1 pending');
   await page.reload();await page.locator('#grid button').first().getByText('Guest').waitFor();
+  await page.click('#showJoins');await wait('0 pending');
+  assert.equal(await page.locator('#grid .join').count(),0);
+  assert.equal(await page.locator('#join').isDisabled(),true);
+  await page.click('#gift');await wait('1 pending');
+  page.once('dialog',dialog=>dialog.accept());
+  await page.click('#clear');await wait('0 pending');
+  await page.reload();await wait('● Plugin connected');
+  assert.equal(await page.locator('#showJoins').isChecked(),false);
+  await page.click('#showJoins');
+  await page.click('#join');await wait('1 pending');
+  await page.fill('#addReminder [name=text]','Tap, repost, and share');
+  await page.fill('#addReminder [name=minutes]','15');
+  await page.click('#addReminder button');await wait('2 pending');
+  const reminderKey=page.locator('#grid button').first();
+  await reminderKey.getByText('Tap, repost, and share').waitFor();
+  for(let i=0;i<40 && !images[0]?.includes('REMINDER');i++) await new Promise(r=>setTimeout(r,25));
+  assert.match(images[0],/REMINDER.*Tap,.*share/);
+  if(process.env.SMOKE_SHOT){
+    await page.screenshot({path:process.env.SMOKE_SHOT.replace('.png','-reminder.png'),fullPage:true});
+    const deckPage=await browser.newPage();
+    await deckPage.setContent(images[0]);
+    await deckPage.screenshot({path:process.env.SMOKE_SHOT.replace('.png','-reminder-deck.png'),clip:{x:0,y:0,width:170,height:170}});
+    await deckPage.close();
+  }
+  press(0);await wait('1 pending');
+  press(13);await wait('2 pending');
+  await page.fill('#reminders input','Follow the host');
+  await page.press('#reminders input','Enter');
+  await reminderKey.getByText('Follow the host').waitFor();
+  await page.reload();await wait('2 pending');
+  assert.equal(await page.locator('#reminders input').first().inputValue(),'Follow the host');
+  assert.equal(await page.locator('#reminders input').nth(1).inputValue(),'15');
+  await page.click('#reminders button');await wait('1 pending');
+  assert.equal(await page.locator('#reminders input').count(),0);
   const release=()=>deck.send(JSON.stringify({event:'keyUp',context:'12'}));
   assert.match(images[12],/Clear all/);
   for(let i=0;i<13;i++) await page.click('#join');
