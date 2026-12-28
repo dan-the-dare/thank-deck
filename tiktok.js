@@ -54,13 +54,13 @@ export async function createConnection(username) {
 // Never display raw provider errors, which may contain credentials.
 function connectionError(error) {
   const cause = error?.exception ?? error;
-  if (cause?.name === 'UserOfflineError') return 'TikTok reports the host is offline. Retrying shortly.';
-  if (cause?.name === 'SignatureMissingTokensError') return 'The signing service denied access. Check your Euler Stream plan or API key. Retrying shortly.';
-  if (cause?.response?.status === 429 || cause?.status === 429) return 'Too many requests. Retrying shortly.';
-  return 'Connection failed. Retrying shortly. Check your username, LIVE status, and signing-service access.';
+  if (cause?.name === 'UserOfflineError' || cause?.constructor?.name === 'UserOfflineError') return 'TikTok reports the host is offline.';
+  if (cause?.name === 'SignatureMissingTokensError') return 'The signing service denied access. Check your Euler Stream plan or API key.';
+  if (cause?.response?.status === 429 || cause?.status === 429) return 'Too many requests.';
+  return 'Connection failed. Check your username, LIVE status, and signing-service access.';
 }
 
-export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => {}, joinState, connectionFactory = createConnection, retryMs = 30000, connectTimeoutMs = 25000 }) {
+export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => {}, signingRetryAt = 0, onSigningLimit = () => {}, joinState, connectionFactory = createConnection, retryMs = 5 * 60_000, connectTimeoutMs = 25000 }) {
   let status = { state: 'disconnected', username: '', message: 'Enter your TikTok username to connect.' };
   const battles = battleTracker(onBattle);
   let generation = 0;
@@ -111,27 +111,55 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
     publish('disconnected', status.username, 'Disconnected.');
   }
   function start(username) {
+    if (['connecting', 'connected'].includes(status.state) &&
+        username.toLowerCase() === status.username.toLowerCase()) return;
     stop();
     if (username !== status.username) seen.clear();
     const token = generation;
+    function waitForSigning() {
+      const delay = signingRetryAt - Date.now();
+      if (!(delay > 0)) return false;
+      const when = new Date(signingRetryAt).toLocaleString();
+      publish('retrying', username, `Euler Stream connection limit reached. Automatic retry at ${when}.`);
+      retryTimer = setTimeout(attempt, Math.min(delay, 2147483647));
+      retryTimer.unref?.();
+      return true;
+    }
     async function attempt() {
+      if (waitForSigning()) return;
       publish('connecting', username, `Connecting to @${username}…`);
       let client;
       const active = () => token === generation && connection === client;
-      const retry = message => {
+      const retry = (message, error) => {
         if (!active()) return;
         clearTimeout(deadline);
         battles.reset();
         connection = undefined; disconnect(client);
-        publish('retrying', username, message);
+        const cause = error?.exception ?? error;
+        if (cause?.name === 'SignatureRateLimitError') {
+          // The connector converts Euler's Retry-After header to milliseconds.
+          const delay = Number.isSafeInteger(cause.retryAfter) && cause.retryAfter > 0
+            ? cause.retryAfter : 0;
+          signingRetryAt = Date.now() + Math.max(retryMs, delay);
+          onSigningLimit(signingRetryAt);
+          if (waitForSigning()) return;
+        }
+        const when = new Date(Date.now() + retryMs).toLocaleTimeString();
+        publish('retrying', username, message + ' Automatic retry at ' + when + '.');
         retryTimer = setTimeout(attempt, retryMs); retryTimer.unref?.();
       };
       try {
         client = await connectionFactory(username);
         if (token !== generation) { disconnect(client); return; }
         connection = client;
-        client.on('error', error => retry(connectionError(error)));
-        client.on('disconnected', () => retry('Connection lost. Reconnecting shortly.'));
+        client.on('error', error => {
+          // Connector 2.5 also reports individual dropped messages on the error channel.
+          // The socket stays open and a real close emits disconnected separately.
+          if (error?.info === 'Websocket message decoding failed' ||
+              error?.info === 'Failed to process decoded data') return;
+          retry(connectionError(error), error);
+        });
+        client.on('disconnected', () => retry('Connection lost.'));
         client.on('streamEnd', () => retry('LIVE ended. Waiting for your next stream.'));
         client.on('linkMicBattleTask', event => { if (active()) battles.task(event); });
         client.on('linkMicBattle', event => { if (active()) battles.battle(event); });
@@ -157,7 +185,7 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
           const { receipt, ...alert } = gift;
           onGift(alert);
         });
-        deadline = setTimeout(() => retry('Connection timed out. Retrying shortly.'), connectTimeoutMs); deadline.unref?.();
+        deadline = setTimeout(() => retry('Connection timed out.'), connectTimeoutMs); deadline.unref?.();
         await client.connect();
         if (!active()) { disconnect(client); return; }
         clearTimeout(deadline);
@@ -168,7 +196,7 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
         if (!client) {
           publish('retrying', username, 'Could not load the TikTok connector. Run npm install and reconnect.');
           retryTimer = setTimeout(attempt, retryMs); retryTimer.unref?.();
-        } else retry(connectionError(error));
+        } else retry(connectionError(error), error);
       }
     }
     void attempt();

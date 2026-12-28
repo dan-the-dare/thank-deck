@@ -166,7 +166,7 @@ Join and gift names wrap onto up to two lines. Very long names end in an ellipsi
 
 The server listens only on 127.0.0.1 port 3015. The username, pending names, gifts, undo history, last joined room and room-specific hashes of viewer identifiers are saved locally in data/queue.json. Clear the queue between shows or accounts. Disconnect preserves the queue. Restarting requires clicking Connect again. Test items share the real queue.
 
-TikTok events come from [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector), an unofficial integration using Euler Stream for signing. Events can be missed, especially during disconnects. The app retries after 30 seconds. If signing requires a key, supply EULER_API_KEY in the server environment. No TikTok password is required.
+TikTok events come from [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector), an unofficial integration using Euler Stream for signing. Events can be missed, especially during disconnects. After a failed connection or disconnect, the app waits 5 minutes before retrying automatically. While connected, Thank Deck receives events over a single open connection. It does not poll for viewer counts. Clicking **Connect** again for the same account leaves that connection open. To force a fresh connection, click **Disconnect** first. If Euler Stream limits new connections, leave the app running. It displays the next automatic retry time and waits at least 5 minutes, or longer if Euler requires it. Pressing Connect again does not shorten the wait. If signing requires a key, supply EULER_API_KEY in the server environment. No TikTok password is required.
 
 ## Battle reminders
 

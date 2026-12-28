@@ -35,7 +35,17 @@ const http = createServer((req, res) => {
 const sockets = new WebSocketServer({ server: http, maxPayload: 1024,
   verifyClient: ({origin, req}) => req.headers.host === host && (!origin || origin === 'http://' + host) });
 const add = item => { queue.add(item); changed(); };
+// Keep an anonymous connection limit across restarts without blocking a newly supplied key.
+const limitFile = new URL('./data/signing-retry-at', import.meta.url);
+const signingRetryAt = !process.env.EULER_API_KEY && existsSync(limitFile)
+  ? Number(readFileSync(limitFile, 'utf8')) : 0;
 const live = createTikTokBridge({joinState: saved.joinState, onStatus: broadcast, onGift: add, onJoin: add,
+  signingRetryAt: Number.isSafeInteger(signingRetryAt) ? signingRetryAt : 0,
+  onSigningLimit(until) {
+    if (process.env.EULER_API_KEY) return;
+    try { writeFileSync(limitFile, String(until), {mode: 0o600}); }
+    catch { console.error('Cannot save signing retry time. Check the data folder.'); }
+  },
   onBattle(item) { queue.setBattle(item); changed(); }
 });
 function changed() { dirty = true; broadcast(); }

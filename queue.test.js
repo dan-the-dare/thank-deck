@@ -95,6 +95,7 @@ test('one join per account per LIVE across completion, reconnect and restart, wi
   assert.equal(q.view().total,1);
   q.done(0,q.slots[0].id);
   join({...sam,nickname:'Sammy'});
+  bridge.stop();
   await connect(bridge);
   join(sam);
   assert.equal(q.view().total,0);
@@ -147,4 +148,80 @@ test('room stats keep total and anonymous independent and reset on connection ch
   assert.deepEqual(bridge.status.audience,{viewers:24,ghosts:17});
   bridge.stop();
   assert.equal(bridge.status.audience,null);
+});
+
+test('Euler limit pauses retries across reconnects without exposing provider details',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:1_800_000_000_000});
+  const clients=[];
+  let saved;
+  const bridge=createTikTokBridge({onStatus(){},onSigningLimit:until=>saved=until,connectionFactory:()=>{
+    const client=Object.assign(new EventEmitter(),{connect(){},disconnect(){}});
+    clients.push(client);
+    return client;
+  }});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  bridge.start('host');
+  await flush();
+  clients[0].emit('error',{exception:{name:'SignatureRateLimitError',retryAfter:2091000,message:'private'}});
+  assert.equal(saved,Date.now()+2091000);
+  assert.match(bridge.status.message,/Euler Stream connection limit.*Automatic retry/);
+  assert.doesNotMatch(bridge.status.message,/private/);
+  t.mock.timers.tick(30000);
+  bridge.start('host');
+  t.mock.timers.tick(2060999);
+  assert.equal(clients.length,1);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(clients.length,2);
+  assert.equal(bridge.status.state,'connected');
+  bridge.stop();
+});
+
+test('automatic reconnect waits five minutes after a connection loss',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:1_800_000_000_000});
+  const clients=[];
+  const bridge=createTikTokBridge({onStatus(){},connectionFactory:()=>{
+    const client=Object.assign(new EventEmitter(),{connect(){},disconnect(){}});
+    clients.push(client);
+    return client;
+  }});
+  bridge.start('host');
+  await new Promise(resolve=>setImmediate(resolve));
+  clients[0].emit('disconnected');
+  assert.match(bridge.status.message,/Automatic retry at/);
+  t.mock.timers.tick(299999);
+  assert.equal(clients.length,1);
+  t.mock.timers.tick(1);
+  assert.equal(clients.length,2);
+  bridge.stop();
+});
+
+test('duplicate Connect and individual message errors leave the current socket open',async()=>{
+  const clients=[];
+  let disconnects=0;
+  const bridge=createTikTokBridge({onStatus(){},connectionFactory:()=>{
+    const client=Object.assign(new EventEmitter(),{connect(){},disconnect(){disconnects++}});
+    clients.push(client);
+    return client;
+  }});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  bridge.start('host');
+  bridge.start('HOST');
+  await flush();
+  bridge.start('host');
+  for(const info of ['Websocket message decoding failed','Failed to process decoded data']){
+    clients[0].emit('error',{info,exception:new Error('private')});
+  }
+  clients[0].emit('roomUser',{total:'42',anonymous:'6'});
+  assert.equal(clients.length,1);
+  assert.equal(disconnects,0);
+  assert.equal(bridge.status.state,'connected');
+  assert.deepEqual(bridge.status.audience,{viewers:42,ghosts:6});
+  bridge.start('other');
+  await flush();
+  assert.equal(clients.length,2);
+  assert.equal(disconnects,1);
+  clients[1].emit('disconnected');
+  assert.equal(bridge.status.state,'retrying');
+  bridge.stop();
 });
