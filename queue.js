@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-const capacity = 12;
+const browserCapacity = 12;
+export const deckCapacity = 61;
 const maxReminders = 8;
 const reminderText = value => typeof value === 'string' ? Array.from(value.trim()).slice(0, 50).join('') : '';
 const validMinutes = value => Number.isInteger(value) && value >= 1 && value <= 240;
@@ -20,7 +21,11 @@ export class Queue {
   }
 
   get slots() {
-    const keys = this.battles.slice();
+    return this.slotsFor(browserCapacity);
+  }
+
+  slotsFor(capacity) {
+    const keys = this.battles.slice(0, capacity);
     keys.push(...this.reminders.filter(r => r.pending).slice(0, capacity - keys.length)
       .map(({ id, text }) => ({ id, text, reminder: true })));
     keys.push(...this.gifts.slice(0, capacity - keys.length));
@@ -102,9 +107,9 @@ export class Queue {
     (item.name ? this.gifts : this.joins).push(item);
   }
 
-  done(index, id, now = Date.now()) {
+  done(index, id, now = Date.now(), capacity = browserCapacity) {
     if (!Number.isInteger(index) || index < 0 || index >= capacity) return false;
-    const item = this.slots[index];
+    const item = this.slotsFor(capacity)[index];
     if (!item || item.id !== id) return false;
     if (item.reminder) {
       const reminder = this.reminders.find(r => r.id === id);
@@ -137,10 +142,10 @@ export class Queue {
     return true;
   }
 
-  view() {
+  view(capacity = browserCapacity) {
     const total = this.battles.length + this.reminders.filter(r => r.pending).length + this.gifts.length + (this.showJoins ? this.joins.length : 0);
     return { showJoins: this.showJoins,
-      reminders: this.reminders.map(({ id, text, minutes }) => ({ id, text, minutes })), slots: this.slots, waiting: Math.max(0, total - capacity), total,
+      reminders: this.reminders.map(({ id, text, minutes }) => ({ id, text, minutes })), slots: this.slotsFor(capacity), waiting: Math.max(0, total - capacity), total,
       undo: this.history.findLast(entry => this.undoable(entry.item))?.item.id };
   }
 }

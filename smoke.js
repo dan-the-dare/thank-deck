@@ -22,13 +22,23 @@ const host=new WebSocketServer({port:0,host:'127.0.0.1'});
 let plugin,browser;
 try {
   await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Server unavailable')})]);
-  plugin=spawn(process.execPath,['com.thankdeck.live.sdPlugin/plugin.js','-port',host.address().port,'-registerEvent','registerPlugin','-pluginUUID','mock'],{stdio:'inherit'});
+  const classic = {id:'classic',type:0,size:{columns:5,rows:3}};
+  plugin=spawn(process.execPath,['com.thankdeck.live.sdPlugin/plugin.js','-port',host.address().port,'-registerEvent','registerPlugin','-pluginUUID','mock',
+    '-info',JSON.stringify({devices:[classic]})],{stdio:'inherit'});
   const [deck]=await once(host,'connection');
   const images={};
+  const sendEvent = message => deck.send(JSON.stringify(message));
+  function showKeys(device, prefix = device.id+':') {
+    const {columns,rows} = device.size;
+    for (let i=0; i<columns*rows; i++) {
+      sendEvent({event:'willAppear',device:device.id,context:prefix+i,
+        payload:{controller:'Keypad',coordinates:{row:Math.floor(i/columns),column:i%columns}}});
+    }
+  }
   deck.on('message',raw=>{
     const {event,context,payload}=JSON.parse(raw);
-    if(event==='registerPlugin') for(let i=0;i<15;i++) deck.send(JSON.stringify({event:'willAppear',context:String(i),payload:{coordinates:{row:Math.floor(i/5),column:i%5}}}));
-    if(event==='setImage') images[context]=Buffer.from(payload.image.split(',')[1],'base64').toString();
+    if(event==='registerPlugin') showKeys(classic,'');
+    if(event==='setImage') images[context]=payload.image ? Buffer.from(payload.image.split(',')[1],'base64').toString() : '';
   });
   browser=await chromium.launch({channel:'chrome'});
   const page=await browser.newPage();
@@ -146,6 +156,53 @@ try {
   page.once('dialog',dialog=>dialog.dismiss());
   await page.click('#clear');await wait('1 pending');
   page.on('dialog',dialog=>dialog.accept());
+  await page.click('#clear');await wait('0 pending');
+
+  const mini = {id:'mini',type:1,size:{columns:3,rows:2}};
+  const plus = {id:'plus',type:7,size:{columns:4,rows:2}};
+  const xl = {id:'xl',type:2,size:{columns:8,rows:4}};
+  const mobile = {id:'mobile',type:3,size:{columns:8,rows:4}};
+  for (const device of [mini, plus, xl, mobile]) {
+    sendEvent({event:'deviceDidConnect',device:device.id,deviceInfo:device});
+    showKeys(device);
+  }
+  async function expectImage(context, pattern) {
+    for (let i=0; i<100 && !pattern.test(images[context] ?? ''); i++) {
+      await new Promise(r=>setTimeout(r,25));
+    }
+    assert.match(images[context], pattern, context);
+  }
+  for (let i=0; i<30; i++) await page.click('#join');
+  await wait('30 pending');
+  await expectImage('mini:4', /Joined/);
+  await expectImage('mini:5', /Undo/);
+  await expectImage('plus:6', /Joined/);
+  await expectImage('plus:7', /Undo/);
+  await expectImage('xl:28', /Joined/);
+  await expectImage('xl:29', /Clear all/);
+  await expectImage('xl:30', /Undo/);
+  await expectImage('xl:31', /30 PENDING/);
+  press('xl:28');
+  await wait('29 pending');
+  await expectImage('xl:31', /29 PENDING/);
+  await expectImage(14, /29 PENDING/);
+  press('mini:5');
+  await wait('30 pending');
+  await expectImage('xl:31', /30 PENDING/);
+  press('mini:4');
+  await wait('29 pending');
+  press('plus:7');
+  await wait('30 pending');
+
+  await expectImage('mobile:29', /Clear all/);
+  press('mobile:29');
+  await expectImage('mobile:29', /RELEASE/);
+  sendEvent({event:'deviceDidChange',device:mobile.id,deviceInfo:{...mobile,size:{columns:4,rows:2}}});
+  sendEvent({event:'keyUp',context:'mobile:29'});
+  await expectImage('mobile:11', /Undo/);
+  assert.equal(images['mobile:29'], '');
+  press('mobile:11');
+  assert.equal(await page.locator('#pending').textContent(),'30 pending');
   await page.click('#clear');await wait('0 pending');
   console.log('Browser and simulated Stream Deck passed');
 } finally {

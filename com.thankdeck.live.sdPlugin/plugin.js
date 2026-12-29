@@ -1,26 +1,41 @@
 // Stream Deck launches this file in its embedded Node runtime.
-const arg = key => process.argv[process.argv.indexOf('-'+key)+1];
+const arg = key => {
+  const index = process.argv.indexOf('-'+key);
+  return index < 0 ? undefined : process.argv[index+1];
+};
 const deck = new WebSocket('ws://127.0.0.1:'+arg('port'));
+const devices = new Map();
 const keys = new Map();
 let state, server;
+for (const device of JSON.parse(arg('info') ?? '{}').devices ?? []) {
+  setDevice(device.id, device);
+}
 const send = message => deck.send(JSON.stringify(message));
 deck.onopen = () => send({event:arg('registerEvent'),uuid:arg('pluginUUID')});
 deck.onclose = () => process.exit();
 deck.onerror = () => process.exit(1);
 deck.onmessage = ({data}) => {
-  const {event,context,payload} = JSON.parse(data);
+  const {event,context,device,deviceInfo,payload} = JSON.parse(data);
+  if (event === 'deviceDidConnect' || event === 'deviceDidChange' || event === 'deviceDidDisconnect') {
+    setDevice(device, deviceInfo);
+    render();
+    return;
+  }
   if (event === 'willDisappear') {
     cancelHold(keys.get(context));
     keys.delete(context);
+    return;
   }
-  if (event === 'willAppear' && payload.coordinates) {
-    const {column,row} = payload.coordinates;
-    keys.set(context,{index:row*5+column});
+  if (event === 'willAppear' && payload?.coordinates && (!payload.controller || payload.controller === 'Keypad')) {
+    cancelHold(keys.get(context));
+    const key = {device, ...payload.coordinates};
+    mapKey(key);
+    keys.set(context,key);
     render();
   }
   const key = keys.get(context);
-  if (!key) return;
-  if (key.index === 12) {
+  if (!key?.role) return;
+  if (key.role === 'clear') {
     if (event === 'keyDown' && (state?.total || state?.undo) && !key.hold) {
       key.hold = setTimeout(() => { key.ready = true; render(); }, 2000);
       render();
@@ -33,14 +48,41 @@ deck.onmessage = ({data}) => {
     return;
   }
   if (event !== 'keyDown') return;
-  const index = key.index;
-  if (index === 14) return send({event:'openUrl',payload:{url:'http://127.0.0.1:3015/'}});
+  const {index,role} = key;
+  if (role === 'audience') return send({event:'openUrl',payload:{url:'http://127.0.0.1:3015/'}});
   if (!state || server.readyState !== 1 || Date.now() < key.lockedUntil) return;
-  const id = index === 13 ? state.undo : state.slots[index]?.id;
+  const id = role === 'undo' ? state.undo : state.slots[index]?.id;
   if (!id) return;
   key.lockedUntil = Date.now()+400;
-  server.send(JSON.stringify({type:index === 13 ? 'undo':'done',index,id}));
+  server.send(JSON.stringify({type:role === 'undo' ? 'undo':'done',index,id}));
 };
+
+function setDevice(id, info) {
+  const previous = devices.get(id);
+  // G-keys, pedals, and other non-LCD controls can't show the task on the key.
+  const size = [4,5,6,8].includes(info?.type) ? undefined : info?.size;
+  if (size?.columns === previous?.columns && size?.rows === previous?.rows) return;
+  if (size) devices.set(id,size);
+  else devices.delete(id);
+  for (const key of keys.values()) {
+    if (key.device !== id) continue;
+    cancelHold(key);
+    delete key.lockedUntil;
+    mapKey(key);
+  }
+}
+
+function mapKey(key) {
+  const size = devices.get(key.device);
+  const {row,column} = key;
+  key.role = undefined;
+  if (!size || !Number.isInteger(row) || !Number.isInteger(column) ||
+      row < 0 || row >= size.rows || column < 0 || column >= size.columns) return;
+  const count = size.rows * size.columns;
+  const controls = count >= 9 ? ['clear','undo','audience'] : count >= 6 ? ['undo'] : [];
+  key.index = row*size.columns+column;
+  key.role = controls[key.index - (count - controls.length)] ?? 'task';
+}
 
 function cancelHold(key) {
   if (!key?.hold) return;
@@ -51,6 +93,7 @@ function cancelHold(key) {
 
 function connect() {
   server = new WebSocket('ws://127.0.0.1:3015');
+  server.onopen = () => server.send(JSON.stringify({type:'deckSlots'}));
   server.onmessage = ({data}) => { state = JSON.parse(data); render(); };
   server.onerror = () => server.close();
   server.onclose = () => { keys.forEach(cancelHold); state = undefined; render(); setTimeout(connect,2000); };
@@ -132,15 +175,15 @@ function reminderLabels(text,color) {
   const step = size*1.12, top = 88-(lines.length-1)*step/2+size*0.35;
   return lines.map((line,i)=>label(line,Math.round(top+i*step),size,color)).join('');
 }
-function content({index,hold,ready}) {
+function content({index,role,hold,ready}) {
   if (!state) return ['#232939','#abb6ce','START','Server','OFFLINE'];
-  if (index === 14) return ['#16305a','#81cbff','','',state.total+' PENDING'];
-  if (index === 12) {
+  if (role === 'audience') return ['#16305a','#81cbff','','',state.total+' PENDING'];
+  if (role === 'clear') {
     if (ready) return ['#951d36','#ffffff','RELEASE','Clear all','NOW'];
     if (hold) return ['#602434','#ffa6ad','KEEP','Holding',''];
     return ['#361b24','#ffa6ad','HOLD 2s','Clear all',''];
   }
-  if (index === 13) return ['#26233f',state.undo?'#c5afff':'#75748b','','Undo',''];
+  if (role === 'undo') return ['#26233f',state.undo?'#c5afff':'#75748b','','Undo',''];
   const item = state.slots[index];
   if (!item) return ['#101621','#485265','','·',''];
   if (item.battle) return ['#521c2b','#ffadb9',item.test?'TEST':'ANNOUNCE',item.title,item.detail];
@@ -167,9 +210,14 @@ function audienceLabels(audience) {
 }
 function render() {
   for (const [context,key] of keys) {
+    if (!key.role) {
+      if (key.svg) sendImage(context, '');
+      delete key.svg;
+      continue;
+    }
     const [bg,accent,top,main,bottom] = content(key);
-    const item = state?.slots[key.index];
-    const middle = state && key.index === 14 ? audienceLabels(state.status.audience)
+    const item = key.role === 'task' ? state?.slots[key.index] : undefined;
+    const middle = state && key.role === 'audience' ? audienceLabels(state.status.audience)
       : item?.reminder ? reminderLabels(main,accent)
       : item?.sender && !item.battle ? nameLabels(main)
       : label(main,84,Math.min(36,Math.floor(186/main.length)),top?'white':accent);
@@ -180,6 +228,10 @@ function render() {
       label(bottom,127,Math.min(21,Math.floor(206/bottom.length)),accent)+'</svg>';
     if (key.svg === svg) continue;
     key.svg = svg;
-    send({event:'setImage',context,payload:{image:'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64'),target:0}});
+    sendImage(context, 'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64'));
   }
+}
+
+function sendImage(context,image) {
+  send({event:'setImage',context,payload:{image,target:0}});
 }

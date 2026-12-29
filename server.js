@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
-import { Queue } from './queue.js';
+import { deckCapacity, Queue } from './queue.js';
 import { createTikTokBridge, normalizeUsername } from './tiktok.js';
 
 const host = '127.0.0.1:3015';
@@ -54,9 +54,18 @@ setInterval(() => {
   if (expired || due) changed();
  }, 250);
 function broadcast() {
-  const state = JSON.stringify({...queue.view(), username, status: live.status,
-    deck: [...sockets.clients].some(client => client.deck)});
-  for (const client of sockets.clients) if (client.readyState === 1) client.send(state);
+  const status = {username, status: live.status, deck: [...sockets.clients].some(client => client.deck)};
+  const state = JSON.stringify({...queue.view(), ...status});
+  let deckState;
+  for (const client of sockets.clients) {
+    if (client.readyState !== 1) continue;
+    if (client.expandedDeck) {
+      deckState ??= JSON.stringify({...queue.view(deckCapacity), ...status});
+      client.send(deckState);
+    } else {
+      client.send(state);
+    }
+  }
 }
 let sample = 0;
 sockets.on('connection', (client, req) => {
@@ -68,7 +77,11 @@ sockets.on('connection', (client, req) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg) return;
-    if (msg.type === 'done' && Number.isInteger(msg.index) && queue.done(msg.index, msg.id)) return changed();
+    if (msg.type === 'deckSlots' && client.deck && !client.expandedDeck) {
+      client.expandedDeck = true;
+      return broadcast();
+    }
+    if (msg.type === 'done' && queue.done(msg.index, msg.id, Date.now(), client.expandedDeck ? deckCapacity : undefined)) return changed();
     if (msg.type === 'undo' && msg.id === queue.view().undo && queue.undo()) return changed();
     if (msg.type === 'clear') {
       queue = queue.cleared();

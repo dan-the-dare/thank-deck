@@ -110,7 +110,7 @@ Edit the text or minutes at any time, or click **Remove** to stop it. You can ha
 
 ## Optional Stream Deck setup for Mac and Windows
 
-Plug a 5 × 3 Stream Deck into the computer running Thank Deck. If you already have Stream Deck software 7.1 or newer, skip the first step.
+Connect your Stream Deck to the computer running Thank Deck. If your device already appears in Stream Deck software 7.1 or newer, skip the first step.
 
 1. Install [Elgato's Stream Deck software](https://help.elgato.com/hc/en-us/articles/34512594204049-Elgato-Stream-Deck-Software-System-Requirements) in a second window using the command for your computer.
 
@@ -140,8 +140,19 @@ Plug a 5 × 3 Stream Deck into the computer running Thank Deck. If you already h
    Invoke-Item "$HOME/ThankDeck/node_modules/thank-deck/com.thankdeck.live.streamDeckPlugin"
    ```
 
-3. Choose the **Thank Deck** profile. If missing, create an empty 5 × 3 profile and drag **Thank Deck → Thank-you key** onto each of the 15 buttons. Each button's position determines its job.
-4. Start Thank Deck as described above. Click **+ Test join** in the browser, then press the lit physical key. If only the browser responds, check the selected profile. **Plugin connected** can appear even when a different profile is showing.
+3. Select your device in the Stream Deck app, then choose its profile from the table. For Stream Deck Mobile, another model with LCD keys, or a missing profile, create a blank profile and drag **Thank Deck → Thank-you key** onto each display key. Thank Deck uses your device's grid to assign each key a job.
+4. [Start Thank Deck](#start-thank-deck). Click **+ Test join** in the browser, then press the lit key. If only the browser responds, check the selected profile. **Plugin connected** can appear even when a different profile is showing.
+
+| Device | Profile | Task keys |
+|---|---|---:|
+| Mini (6 keys) | Thank Deck (Mini) | 5 |
+| Neo (8 keys) | Thank Deck (Neo) | 7 |
+| + (8 keys) | Thank Deck (+) | 7 |
+| Original and MK.2 (15 keys) | Thank Deck | 12 |
+| XL (32 keys) | Thank Deck (XL) | 29 |
+| + XL (36 keys) | Thank Deck (+ XL) | 33 |
+
+If you already use the 15-key profile, keep it selected. To use a different size, update Thank Deck and open the updated plugin from step 2.
 
 ## Troubleshooting
 
@@ -154,13 +165,9 @@ Plug a 5 × 3 Stream Deck into the computer running Thank Deck. If you already h
 
 ## How the keys work
 
-| 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|
-| Any | Any | Any | Any | Any |
-| Any | Any | Any | Any | Any |
-| Any | Any | Clear all | Undo | Audience / pending |
+Task keys fill left to right, top to bottom. Layouts with 9 or more keys reserve the last three for **Clear all**, **Undo** and **Audience / pending**. Layouts with 6 to 8 keys reserve the last key for **Undo**. Get audience counts and **Clear all** in the browser. Layouts with fewer than 6 keys use every key for tasks. The browser shows up to 12 tasks and always has all three controls.
 
-The **bottom-right key** shows three lines. Press it to open the controls, or click it in the browser to focus the username box.
+Where available, the **Audience / pending** key opens the browser controls. Clicking the counter in the browser focuses the username box. Both show three lines.
 
 | Line | Meaning |
 |---|---|
@@ -170,9 +177,9 @@ The **bottom-right key** shows three lines. Press it to open the controls, or cl
 
 TikTok hasn't confirmed that anonymous viewers are feed previews or whether they overlap with the room count. Don't add or subtract the two counts. A dash means no count is available. Audience counts reset on disconnect and aren't saved.
 
-Hold the bottom-center **Clear all** key for two seconds, then release when it says **RELEASE**. Releasing early cancels. In the browser, click **Clear all** and confirm. This permanently removes all pending tasks, including overflow and battle reminders, and clears Undo history. The LIVE connection and viewer join history stay intact.
+Hold the **Clear all** key for two seconds, then release when it says **RELEASE**. Releasing early cancels. In the browser, click **Clear all** and confirm. This permanently removes all pending tasks, including overflow and battle reminders, and clears Undo history. The LIVE connection and viewer join history stay intact.
 
-Join and gift names wrap onto up to two lines. Very long names end in an ellipsis. Hover over a browser key to read its full name. Green means a join. Purple and orange show gifts, with orange starting at 100 reported diamonds. Gifts to the host fill the key with color. Gifts to a panelist use a dark key with a dashed outline, and the top line names the recipient, such as **→ Mike**. A gift that arrives without a recipient is shown as a host gift. Each viewer gets one join task per LIVE, even if they leave and return, you clear the queue, or the app reconnects or restarts. Matching uses TikTok account ID, falling back to handle and finally display name when necessary. Viewers sharing a display name can be merged if both lack account identifiers. A different LIVE room starts a fresh list. Each completed gift streak still gets a separate task. Repeated gift receipts are filtered for ten minutes within a connection session. All 12 task keys fill left to right, top to bottom. Battle announcements come first, then reminders, then gifts, then joins, oldest first within each group. New gifts shift joins back into the waiting queue when the deck is full. Completing a task moves the remaining tasks forward. Pending includes overflow. Undo restores up to 50 completions and returns any displaced task to the queue. Pressing a key only updates your local queue.
+Join and gift names wrap onto up to two lines. Very long names end in an ellipsis. Hover over a browser key to read its full name. Green means a join. Purple and orange show gifts, with orange starting at 100 reported diamonds. Gifts to the host fill the key with color. Gifts to a panelist use a dark key with a dashed outline, and the top line names the recipient, such as **→ Mike**. A gift that arrives without a recipient is shown as a host gift. Each viewer gets one join task per LIVE, even if they leave and return, you clear the queue, or the app reconnects or restarts. Matching uses TikTok account ID, falling back to handle and finally display name when necessary. Viewers sharing a display name can be merged if both lack account identifiers. A different LIVE room starts a fresh list. Each completed gift streak still gets a separate task. Repeated gift receipts are filtered for ten minutes within a connection session. Battle announcements come first, then reminders, then gifts, then joins, oldest first within each group. New gifts shift joins back into the waiting queue when the deck is full. Completing a task moves the remaining tasks forward. Pending includes overflow. Undo restores up to 50 completions and returns any displaced task to the queue. Pressing a key only updates your local queue.
 
 The server listens only on 127.0.0.1 port 3015. The username, pending names, gifts, undo history, last joined room and room-specific hashes of viewer identifiers are saved locally in data/queue.json. Clear the queue between shows or accounts. Disconnect preserves the queue. Restarting requires clicking Connect again. Test items share the real queue.
 

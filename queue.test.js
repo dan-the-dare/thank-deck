@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { Queue } from './queue.js';
+import { deckCapacity, Queue } from './queue.js';
 import { createTikTokBridge, createConnection } from './tiktok.js';
 
 test('all 12 keys adapt from joins to gifts and back without losing overflow',()=>{
@@ -22,6 +22,25 @@ test('all 12 keys adapt from joins to gifts and back without losing overflow',()
   assert.equal(q.view().waiting,0);
   q.undo();
   assert.deepEqual(ids(),[27,...joins.slice(0,11)]);
+});
+
+test('larger decks can complete overflow without changing the browser slots',()=>{
+  const q = new Queue();
+  for (let id=1; id<=62; id++) q.add({id});
+  const browser = q.view();
+  assert.equal(browser.slots.length, 12);
+  assert.equal(browser.waiting, 50);
+  assert.equal(q.view(deckCapacity).waiting, 1);
+  const last = deckCapacity - 1;
+  const {id} = q.view(deckCapacity).slots[last];
+  assert.equal(q.done(last, id), false);
+  q.add({id:63, name:'Rose'});
+  assert.equal(q.done(last, id, undefined, deckCapacity), false);
+  const visible = q.view(deckCapacity).slots[last];
+  assert.equal(q.done(last, visible.id, undefined, deckCapacity), true);
+  assert.equal(q.view().total, 62);
+  assert.equal(q.undo(), true);
+  assert.deepEqual(q.view(deckCapacity).slots[last], visible);
 });
 
 test('legacy saves and undo retain priority after new gifts and restart',()=>{
