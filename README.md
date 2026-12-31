@@ -108,6 +108,12 @@ Under **Reminders**, type a message such as **Tap, repost, and share**, choose h
 
 Edit the text or minutes at any time, or click **Remove** to stop it. You can have up to 8 reminders of 50 characters each, repeating every 1 to 240 minutes. They are saved between shows and keep running while Thank Deck is open, even when you're not connected to a LIVE. **Clear all** clears reminder buttons and restarts their waits, but keeps the reminders themselves. Nothing is posted in chat.
 
+### Remind viewers about Heart Me and Subscribe
+
+Two minutes after a viewer joins, Thank Deck assumes they're still watching. It shows separate yellow **Daily Heart Me?** and **Subscribe?** buttons with their name for actions it hasn't confirmed. Phrase the reminder as “if you haven’t already,” then tap the button to dismiss it. A Heart Me sent to you that day or a confirmed subscription signal clears its matching prompt automatically. Thank Deck can miss gifts sent before it connected and subscriptions TikTok doesn't report.
+
+Viewer prompts work with join thank-yous turned off. They are held in memory for the current LIVE and hidden when disconnected. Rejoining the same LIVE won't schedule a second reminder while the app is running. **Clear all** also cancels viewer prompts still waiting for their two-minute timer. Daily Heart Me uses the computer's local date.
+
 ## Optional Stream Deck setup for Mac and Windows
 
 Connect your Stream Deck to the computer running Thank Deck. If your device already appears in Stream Deck software 7.1 or newer, skip the first step.

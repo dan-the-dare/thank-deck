@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { WebSocketServer } from 'ws';
 import { deckCapacity, Queue } from './queue.js';
 import { createTikTokBridge, normalizeUsername } from './tiktok.js';
+import { ViewerReminders } from './viewer-reminders.js';
 
 const host = '127.0.0.1:3015';
 const html = readFileSync(new URL('./index.html', import.meta.url));
@@ -35,11 +36,28 @@ const http = createServer((req, res) => {
 const sockets = new WebSocketServer({ server: http, maxPayload: 1024,
   verifyClient: ({origin, req}) => req.headers.host === host && (!origin || origin === 'http://' + host) });
 const add = item => { queue.add(item); changed(); };
+const viewerReminders = new ViewerReminders();
+function syncViewerPrompts(connected = live.status.state === 'connected') {
+  queue.setViewerPrompts(viewerReminders.items, connected);
+}
 // Keep an anonymous connection limit across restarts without blocking a newly supplied key.
 const limitFile = new URL('./data/signing-retry-at', import.meta.url);
 const signingRetryAt = !process.env.EULER_API_KEY && existsSync(limitFile)
   ? Number(readFileSync(limitFile, 'utf8')) : 0;
-const live = createTikTokBridge({joinState: saved.joinState, onStatus: broadcast, onGift: add, onJoin: add,
+const live = createTikTokBridge({joinState: saved.joinState, onGift: add, onJoin: add,
+  onStatus(status) {
+    syncViewerPrompts(status.state === 'connected');
+    broadcast();
+  },
+  onViewerRoom(room) { viewerReminders.enter(room); },
+  onViewer(room, activity) {
+    const roomChanged = viewerReminders.enter(room);
+    const promptRemoved = viewerReminders.observe(activity);
+    if (roomChanged || promptRemoved) {
+      syncViewerPrompts();
+      broadcast();
+    }
+  },
   signingRetryAt: Number.isSafeInteger(signingRetryAt) ? signingRetryAt : 0,
   onSigningLimit(until) {
     if (process.env.EULER_API_KEY) return;
@@ -49,10 +67,13 @@ const live = createTikTokBridge({joinState: saved.joinState, onStatus: broadcast
   onBattle(item) { queue.setBattle(item); changed(); }
 });
 function changed() { dirty = true; broadcast(); }
-setInterval(() => { 
+setInterval(() => {
   const now = Date.now(), expired = queue.expire(now), due = queue.remind(now);
+  const viewerDue = live.status.state === 'connected' && viewerReminders.advance(now);
+  if (viewerDue) syncViewerPrompts();
   if (expired || due) changed();
- }, 250);
+  else if (viewerDue) broadcast();
+}, 250);
 function broadcast() {
   const status = {username, status: live.status, deck: [...sockets.clients].some(client => client.deck)};
   const state = JSON.stringify({...queue.view(), ...status});
@@ -84,6 +105,7 @@ sockets.on('connection', (client, req) => {
     if (msg.type === 'done' && queue.done(msg.index, msg.id, Date.now(), client.expandedDeck ? deckCapacity : undefined)) return changed();
     if (msg.type === 'undo' && msg.id === queue.view().undo && queue.undo()) return changed();
     if (msg.type === 'clear') {
+      viewerReminders.clear();
       queue = queue.cleared();
       changed();
       save();

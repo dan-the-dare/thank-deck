@@ -7,13 +7,21 @@ import { WebSocketServer } from 'ws';
 import assert from 'node:assert/strict';
 
 const tmp=mkdtempSync('./.smoke-');
-for(const file of ['battle.js','server.js','queue.js','tiktok.js','index.html'])copyFileSync(file,tmp+'/'+file);
+for(const file of ['battle.js','server.js','queue.js','tiktok.js','viewer-reminders.js','index.html'])copyFileSync(file,tmp+'/'+file);
 // Exercise the real bridge and both displays without contacting TikTok.
 const stub=tmp+'/node_modules/tiktok-live-connector';
 mkdirSync(stub,{recursive:true});
 writeFileSync(stub+'/index.js',`
   exports.TikTokLiveConnection=class extends require('node:events').EventEmitter {
-    connect(){this.emit('roomUser',{total:'24',anonymous:'17'})}
+    constructor(username){super();this.roomId=username}
+    connect(){
+      this.emit('roomUser',{total:'24',anonymous:'17'});
+      if(this.roomId==='viewertest'){
+        this.emit('member',{action:1,user:{id:'123',displayId:'alex',nickname:'Alex'}});
+        const now=Date.now;
+        setTimeout(()=>{Date.now=()=>now()+120000},450);
+      }
+    }
     disconnect(){}
   };
 `);
@@ -204,6 +212,20 @@ try {
   press('mobile:11');
   assert.equal(await page.locator('#pending').textContent(),'30 pending');
   await page.click('#clear');await wait('0 pending');
+
+  showKeys(classic, 'viewer:');
+  await page.click('#showJoins');
+  await page.fill('form input','viewertest');
+  await page.click('form button:first-of-type');
+  await wait('2 pending');
+  await page.getByText('Daily Heart Me? · Alex',{exact:true}).waitFor();
+  await page.getByText('Subscribe? · Alex',{exact:true}).waitFor();
+  await expectImage('viewer:0', /Daily.*Heart Me\?.*Alex/);
+  await expectImage('viewer:1', /Subscribe\?.*Alex/);
+  press('viewer:0');await wait('1 pending');
+  await page.getByText('Subscribe? · Alex',{exact:true}).waitFor();
+  press('viewer:13');await wait('2 pending');
+  await page.click('#stop');await wait('0 pending');
   console.log('Browser and simulated Stream Deck passed');
 } finally {
   await browser?.close();

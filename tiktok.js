@@ -68,6 +68,13 @@ export async function createConnection(username) {
   });
 }
 
+// Values from the pinned connector's v3 member and subscription schema.
+const memberJoined = 1;
+const memberSubscribed = 3;
+const subscriptionSuccess = 0;
+const activeSubscriptionStatuses = new Set([1, 2]);
+const heartMeGiftId = '7934';
+
 // Never display raw provider errors, which may contain credentials.
 function connectionError(error) {
   const cause = error?.exception ?? error;
@@ -77,7 +84,9 @@ function connectionError(error) {
   return 'Connection failed. Check your username, LIVE status, and signing-service access.';
 }
 
-export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => {}, signingRetryAt = 0, onSigningLimit = () => {}, joinState, connectionFactory = createConnection, retryMs = 5 * 60_000, connectTimeoutMs = 25000 }) {
+export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => {},
+  onViewerRoom = () => {}, onViewer = () => {}, signingRetryAt = 0, onSigningLimit = () => {}, joinState,
+  connectionFactory = createConnection, retryMs = 5 * 60_000, connectTimeoutMs = 25000 }) {
   let status = { state: 'disconnected', username: '', message: 'Enter your TikTok username to connect.' };
   const battles = battleTracker(onBattle);
   let generation = 0;
@@ -146,7 +155,29 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
       if (waitForSigning()) return;
       publish('connecting', username, `Connecting to @${username}…`);
       let client;
+      let connectedRoomId;
       const active = () => token === generation && connection === client;
+      const viewerRoom = roomId => {
+        const key = id(roomId);
+        return key ? username.toLowerCase() + ':' + key : null;
+      };
+      function viewerEvent(event, evidence) {
+        connectedRoomId = id(client.roomId) || connectedRoomId || id(event.common?.roomId);
+        const roomKey = viewerRoom(connectedRoomId);
+        const user = event.user;
+        if (!roomKey || !user) return;
+        const account = id(user.id) || id(user.userId) || id(event.userId);
+        const handle = text(user.displayId || user.uniqueId, '').toLowerCase();
+        const owner = client.roomInfo?.data?.owner;
+        const hostId = id(owner?.id_str) || id(owner?.id);
+        if (handle === username.toLowerCase() || (account && account === hostId) || event.userIdentity?.isAnchor === true) return;
+        const sender = text(user.nickname || user.displayId || user.uniqueId, 'Viewer');
+        const subscribed = evidence.subscribed || user.subscribeInfo?.isSubscribedToAnchor === true
+          || event.userIdentity?.isSubscriberOfAnchor === true;
+        if (evidence.joined || evidence.heart || subscribed) {
+          onViewer(roomKey, { account, handle, sender, ...evidence, subscribed });
+        }
+      }
       const retry = (message, error) => {
         if (!active()) return;
         clearTimeout(deadline);
@@ -190,22 +221,38 @@ export function createTikTokBridge({ onStatus, onGift, onJoin, onBattle = () => 
         });
         client.on('member', event => {
           if (!active() || !event?.user) return;
+          viewerEvent(event, {
+            joined: event.action === memberJoined,
+            subscribed: event.action === memberSubscribed,
+          });
           const sender = text(event.user.nickname || event.user.uniqueId || event.user.displayId, '');
           if (!sender || !firstJoin(username, client.roomId || event.common?.roomId, event.user, sender)) return;
           onJoin({ id: randomUUID(), sender });
+        });
+        client.on('chat', event => {
+          if (active() && event?.user) viewerEvent(event, {});
+        });
+        client.on('subNotify', event => {
+          if (!active() || !event?.user) return;
+          const subscribed = event.messageType === subscriptionSuccess
+            && activeSubscriptionStatuses.has(event.subscribingStatus) && event.isSend !== true;
+          viewerEvent(event, { subscribed });
         });
         client.on('gift', event => {
           if (!active()) return;
           const gift = normalizeGift(event, username, client.roomInfo?.data?.owner);
           if (!gift) return;
           if (gift.receipt && duplicate('gift:' + gift.receipt)) return;
+          viewerEvent(event, { heart: !gift.panel && (gift.giftId === heartMeGiftId || gift.name.toLowerCase() === 'heart me') });
           const { receipt, ...alert } = gift;
           onGift(alert);
         });
         deadline = setTimeout(() => retry('Connection timed out.'), connectTimeoutMs); deadline.unref?.();
-        await client.connect();
+        const connected = await client.connect();
         if (!active()) { disconnect(client); return; }
         clearTimeout(deadline);
+        connectedRoomId = id(client.roomId) || id(connected?.roomId) || connectedRoomId;
+        onViewerRoom(viewerRoom(connectedRoomId));
         publish('connected', username, `Listening for battles, joins and gifts on @${username}.`);
       } catch (error) {
         // Do not expose upstream errors: they can contain request URLs and credentials.
